@@ -17,5 +17,5 @@
     "start": "bun --smol index.js"
   },
   "type": "module",
-  "version": "0.3.0"
+  "version": "0.3.1"
 }

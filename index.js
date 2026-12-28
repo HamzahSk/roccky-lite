@@ -15,7 +15,7 @@ import { createNet } from './lib/net.js';
 import { createQueue } from './lib/queue.js';
 import * as ui from './lib/interactive.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -36,6 +36,9 @@ const queue = createQueue({ concurrency: config.concurrency, cap: config.queueCa
 console.log(`[lite] v${VERSION} home=${HOME} ${registry.size} command `
   + `(${registry.entries.length} file plugin, ${registry.loadedCount()} termuat) `
   + `startup ${Math.round(performance.now() - startedAt)} ms`);
+console.log(config.phone
+  ? `[lite] pairing code untuk ${config.phone.slice(0, 3)}…${config.phone.slice(-2)}`
+  : '[lite] phone belum diset: mode QR');
 
 const numOf = (jid) => String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
 const LINK_RE = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/|t\.me\/)/i;
@@ -184,18 +187,34 @@ client = new WaClient({
   messageMaxAttempts: 2,
 }, new ConsoleLogger('warn'));
 
-client.on('auth_pairing_required', async () => {
-  if (!config.phone) {
-    console.log('[lite] Set env BOT_PHONE=628xxx (atau config.json {"phone":"628xxx"}) untuk pairing code.');
-    return;
-  }
+// Pairing code: zapo-js TIDAK memancarkan auth_pairing_required di awal —
+// event itu hanya refresh setelah sesi pairing ada. Pemicu awal yang benar
+// adalah auth_qr pertama (socket sudah siap), lalu requestPairingCode.
+// Terbukti live 2026-12-28: config valid tapi console hanya QR payload.
+let pairingRequested = false;
+async function requestPairing() {
+  if (!config.phone || pairingRequested) return;
+  pairingRequested = true;
   try {
     const code = await client.auth.requestPairingCode(config.phone, true);
-    console.log(`[lite] Pairing code: ${code} — WhatsApp > Perangkat tertaut > Tautkan dengan nomor telepon`);
-  } catch (error) { console.error('[lite] pairing code gagal:', error.message); }
+    const pretty = code.replace(/(.{4})(?=.)/g, '$1-');
+    console.log(`[lite] Pairing code: ${pretty} — WhatsApp > Perangkat tertaut > Tautkan dengan nomor telepon`);
+  } catch (error) {
+    pairingRequested = false;
+    console.error('[lite] pairing code gagal:', error.message);
+  }
+}
+client.on('auth_pairing_required', ({ forceManual } = {}) => {
+  // Refresh biasa ditangani zapo (kode sama didaftarkan ulang); hanya
+  // forceManual yang butuh kode baru dari kita.
+  if (forceManual) { pairingRequested = false; requestPairing(); }
 });
-client.on('auth_qr', ({ qr }) => console.log('[lite] QR payload:', qr));
-client.on('auth_paired', () => console.log('[lite] Terhubung ✅'));
+client.on('auth_qr', ({ qr }) => {
+  if (config.phone) { requestPairing(); return; }
+  console.log('[lite] Set env BOT_PHONE=628xxx (atau config.json {"phone":"628xxx"}) untuk pairing code.');
+  console.log('[lite] QR payload:', qr);
+});
+client.on('auth_paired', () => { pairingRequested = false; console.log('[lite] Terhubung ✅'); });
 client.on('message', (event) => { handleMessage(event).catch((e) => console.error('[lite]', e.message)); });
 client.on('group', (event) => { handleGroup(event).catch((e) => console.error('[lite]', e.message)); });
 
