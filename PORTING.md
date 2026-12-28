@@ -225,4 +225,27 @@ payload terkini kedua layanan, render tombol/list di HP, JWT header
 login password Duolingo (transport lite hanya menangkap body/jar —
 gagal = jujur diarahkan login cookie).
 
-Sisa plan: AM render GitHub CI, CapCut, ChatGPT + sisa kecil.
+Sisa plan: CapCut, ChatGPT + sisa kecil.
+
+## v0.10.0 — AM render GitHub CI (2026-12-28)
+
+Tahap 3: `.amrender`/`.jjam` adaptasi roccky_bot, render 100% di
+GitHub Actions `rockyyrec/rockybot-tools` (workflow salinan di
+`docs/amrender.yml` untuk overwrite repo render; antrean CI berbagi
+dengan roccky_bot). Metadata preset lengkap via workflow inspect
+(cache per URL), kumpul media per slot (langsung/album berurutan,
+quote + add; quote album lama jujur tidak bisa di lite), audio
+pengganti, mode foto crop/fit/blur/normal via ffmpeg lite (bukan
+sharp), tier free 480p / premium s.d. maxRes / owner +60fps,
+antrean prioritas global, progress satu pesan edit, limit 1
+refund penuh, job persisten SQLite + recovery lintas restart
+(run GitHub yang sama dilanjutkan), `.jobs` menampilkan job render,
+`.tviral` AM mengarahkan ke `.jjam <link preset>` (link tidak
+publik dari katalog). Klien GitHub tanpa dependensi baru: artifact
+di-spool ke disk, zip diekstrak streaming parser sendiri + zlib.
+Token env `GITHUB_TOKEN` (alternatif config `githubToken`); belum
+diset = menolak jujur. Verifikasi offline mock: 10 tes
+(client dispatch/poll/artifact, zip traversal, alur free, antrean
+prioritas, recovery, cancel/refund, token kosong). Belum
+terverifikasi live: dispatch/poll/artifact asli dari IP panel,
+upload media ke host publik, render tombol/list/progress di HP.

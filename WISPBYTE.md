@@ -64,6 +64,29 @@ Environment variable (Startup → Environment, atau `config.json`):
 | `AI_GATEWAY_KEY` | untuk `.ai`/`.duolingo auto` | API key gateway OpenAI-compatible. Rahasia — jangan dibagikan/di-commit/di-chat |
 | `AI_GATEWAY_URL` | tidak | Base URL gateway, default `https://api.openai.com/v1` |
 | `AI_GATEWAY_MODEL` | tidak | Nama model, default `gpt-4o-mini` |
+| `GITHUB_TOKEN` | untuk `.amrender`/`.jjam` | Fine-grained PAT repo render `rockyyrec/rockybot-tools` saja (Actions: Read and write, Contents: Read-only). Kosong = fitur render menolak jujur, bot tetap jalan. Rahasia — jangan dibagikan/di-commit/di-chat. Alternatif: `githubToken` di `config.json` |
+| `AMRENDER_REPO` | tidak | Repo render `owner/repo`, default `rockyyrec/rockybot-tools` |
+
+### Render Alight Motion (`.amrender`/`.jjam`, v0.10.0)
+
+Render berjalan 100% di GitHub Actions repo render, panel hanya
+HTTP + spool hasil (artifact maks 128 MB di `.auth/tmp`, MP4 hasil
+maks 100 MB). Syarat aktif:
+
+1. Set env `GITHUB_TOKEN` (lihat tabel di atas).
+2. Pastikan `.github/workflows/amrender.yml` di repo render adalah
+   versi terbaru — salinannya ada di `docs/amrender.yml` repo ini;
+   overwrite file di repo render bila ragu (workflow lama tanpa
+   input `audio_url` tetap jalan, tapi fitur audio pengganti butuh
+   versi baru).
+3. Antrean CI **berbagi dengan roccky_bot** (repo + kuota Actions
+   yang sama): render dari dua bot saling mengantre di GitHub.
+   Di lite sendiri antrean global maks `maxConcurrentRenders`
+   (default 2) berjalan, premium/partner mendahului free, owner
+   bypass. Sesi tercatat job persisten SQLite lokal dan dilanjutkan
+   otomatis setelah restart (`.jobs` owner menampilkan job aktif).
+4. Foto/video/audio user di-upload sementara ke uploader publik
+   (catbox/qu.ax/uguu) agar runner bisa mengambilnya.
 
 Tentang `--smol`: terverifikasi lokal bahwa
 `MAIN_FILE="--smol index.js"` menghasilkan perintah shell

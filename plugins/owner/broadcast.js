@@ -40,7 +40,10 @@ export default {
           : '📣 Tidak ada broadcast berjalan.',
         `Antrean command: jalan ${q.running}/${q.concurrency} • tunggu ${q.waiting}/${q.cap} • selesai ${q.done} • ditolak ${q.rejected}`,
         `Plugin termuat ${ctx.registry.loadedCount()}/${ctx.registry.entries.length} file • uptime ${ctx.fmt.uptime()}`,
-        'Catatan: lite tidak punya job persisten lintas restart (render dsb. di luar scope lite).',
+        ...(ctx.jobs?.list().filter((job) => job.type === 'amrender').map((job) =>
+          `🎬 Render AM ${job.payload?.metadata?.title || job.payload?.presetUrl || job.id}: fase ${job.payload?.phase || '?'}`
+          + `${job.payload?.phase === 'queued' ? ' (antre prioritas)' : ''}, sejak ${Math.round((Date.now() - job.createdAt) / 1000)} dtk lalu. Batal oleh user: ${prefix}jjam batal`) || []),
+        'Job render AM persisten lintas restart (SQLite lokal); recovery otomatis saat koneksi terbuka.',
       ].join('\n'));
       return;
     }

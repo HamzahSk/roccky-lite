@@ -22,11 +22,12 @@ import { friendlyError } from './lib/core/errors.js';
 import { createState } from './lib/data/state.js';
 import { createDatabase } from './lib/data/db.js';
 import { createSessions } from './lib/data/session.js';
+import { createJobs } from './lib/data/jobs.js';
 import { createEvents } from './lib/events/events.js';
 import { createNet } from './lib/net/transport.js';
 import * as ui from './lib/media/interactive.js';
 
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -78,8 +79,10 @@ async function reloadPlugins() {
 // bisa dibuktikan tanpa menyentuh secret asli.
 if (DRY && !config.sessionSecret) config.sessionSecret = 'dry-run-session-secret-0123456789abcdef';
 const sessions = createSessions({ state, secret: config.sessionSecret });
-const { handleMessage, handleGroup } = createDispatch({
-  config, state, db, sessions, events, ui, queue, dry: DRY, version: VERSION, home: HOME,
+// Job persisten render AM (lib/data/jobs.js): recovery lintas restart.
+const jobs = createJobs(state);
+const { handleMessage, handleGroup, baseCtx } = createDispatch({
+  config, state, db, sessions, jobs, events, ui, queue, dry: DRY, version: VERSION, home: HOME,
   getClient: () => client, getNet: () => net, getRegistry: () => registry,
   reloadPlugins,
 });
@@ -87,7 +90,7 @@ const { handleMessage, handleGroup } = createDispatch({
 if (DRY) {
   const { runDry } = await import('./lib/dev/dry-run.js');
   await runDry({
-    HOME, config, registry, state, db, sessions, events, ui,
+    HOME, config, registry, state, db, sessions, jobs, events, ui,
     createNet, createDatabase, createEvents, friendlyError, handleMessage, handleGroup,
     setClient: (c) => { client = c; }, setNet: (n) => { net = n; }, startedAt, getRegistry: () => registry,
   });
@@ -157,10 +160,19 @@ client.on('call', (event) => { events.handleCall(event).catch((e) => console.err
 // zapo-js tidak punya auto-reconnect: tangani sendiri dengan backoff
 // 2 dtk → maks 60 dtk. Logout (device di-unlink) = berhenti, pairing ulang.
 let backoffMs = 2_000;
+let recoveryDone = false;
 let stopped = false;
 client.on('connection', (event) => {
   if (event.status === 'open') {
     backoffMs = 2_000;
+    // Recovery sesi render AM lintas restart: hanya bila ada job
+    // persisten (plugin tetap lazy bila tidak ada).
+    if (!recoveryDone && jobs.list().length) {
+      recoveryDone = true;
+      import('./plugins/maker/amrender.js')
+        .then((mod) => mod.recoverAmrenderJobs(baseCtx(null, {})))
+        .catch((e) => console.error('[lite] recovery amrender gagal:', e.message));
+    }
     console.log(`[lite] koneksi terbuka, RSS ${Math.round(process.memoryUsage().rss / 1048576)} MB`);
     return;
   }

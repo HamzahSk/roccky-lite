@@ -1,8 +1,10 @@
 // commands: tviral, templateviral
 // description: katalog Template Viral (preset AM & template CapCut)
-// Pecahan maker.js lama: katalog/cover/preview + panduan render saja
-// (lite tidak render AM/CapCut; Template Viral tidak membuka link
-// preset alight.link / template_id CapCut di halaman publik).
+// Pecahan maker.js lama: katalog/cover/preview + panduan render.
+// Template Viral tidak membuka link preset alight.link / template_id
+// CapCut di halaman publik, jadi render tidak bisa langsung dari id:
+// AM diarahkan ke sesi .jjam <link preset> (render CI lite v0.10.0),
+// CapCut ke panduan editor (render CapCut tahap berikutnya).
 import { mediaCap, readHead, runMaker } from '../../lib/core/maker-shared.js';
 import {
   parseTvId, sniffMedia, tvDetail, tvListing, tvSearch,
@@ -68,7 +70,7 @@ async function runTviral(ctx) {
     `▶️ ${prefix}tviral preview <id> — video preview`,
     `🔀 ${prefix}tviral terkait <id> — template terkait`,
     `🎲 ${prefix}tviral acak [am|capcut] — template acak`,
-    `🎬 ${prefix}tviral render <id> — panduan render (lite tidak render AM/CapCut)`,
+    `🎬 ${prefix}tviral render <id> — panduan render (AM: lanjut .jjam <link preset>)`,
     '',
     'Catatan jujur: Template Viral tidak membuka link preset alight.link / template_id CapCut di halaman publik, dan roccky-lite tidak punya render AM/CapCut — katalog, cover, dan preview saja; render lewat editor Template Viral / aplikasi AM/CapCut.',
   ].join('\n');
@@ -239,17 +241,27 @@ async function runTviral(ctx) {
     if (!input) { await send(`👉🏻 *Contoh*: ${prefix}tviral render 532`); return; }
     const data = await tvDetail(net, input);
     const appName = data.app === 'capcut' ? 'CapCut' : data.app === 'alight-motion' ? 'Alight Motion' : null;
+    const isAm = data.app === 'alight-motion';
     const body = [
       `🎬 *Render${appName ? ` ${appName}` : ''}: ${data.title}*`,
       tvMeta(data) || null, '',
-      'Render AM/CapCut tidak ikut di roccky-lite (butuh render CI/session CapCut), dan Template Viral tidak membuka link preset alight.link / template_id CapCut di halaman publik — jadi bot tidak bisa render langsung dari id ini.',
+      isAm
+        ? 'Template Viral tidak membuka link preset alight.link di halaman publik, jadi bot tidak bisa render langsung dari id ini — tapi render AM ada di lite lewat .jjam.'
+        : 'Template Viral tidak membuka template_id CapCut di halaman publik, jadi bot tidak bisa render langsung dari id ini.',
       '',
-      '*Cara render manual:*',
-      `1. Buka editor Template Viral: ${data.editorUrl}`,
-      appName
-        ? `2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasi ${appName}, lalu ganti foto sejumlah slot${data.slots ? ` (${data.slots} foto)` : ''} dan ekspor.`
-        : '2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasinya, lalu ganti foto dan ekspor.',
-      `3. Cek hasil geraknya dulu: ${prefix}tviral preview ${data.id}`,
+      ...(isAm ? [
+        '*Cara render di bot:*',
+        `1. Buka editor Template Viral: ${data.editorUrl} lalu ikuti tombol/link preset-nya sampai dapat link alight.link.`,
+        `2. Kirim link itu ke bot: ${prefix}jjam <link preset> — bot mengecek preset, kamu kirim foto sejumlah slot${data.slots ? ` (${data.slots} foto)` : ''}, ketik gas, hasil MP4 dikirim balik.`,
+        `3. Cek hasil geraknya dulu: ${prefix}tviral preview ${data.id}`,
+      ] : [
+        '*Cara render manual:*',
+        `1. Buka editor Template Viral: ${data.editorUrl}`,
+        appName
+          ? `2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasi ${appName}, lalu ganti foto sejumlah slot${data.slots ? ` (${data.slots} foto)` : ''} dan ekspor.`
+          : '2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasinya, lalu ganti foto dan ekspor.',
+        `3. Cek hasil geraknya dulu: ${prefix}tviral preview ${data.id}`,
+      ]),
       '',
       `🔀 Terkait: ${prefix}tviral terkait ${data.id} • 📄 Detail: ${prefix}tviral detail ${data.id}`,
     ].filter((line) => line != null).join('\n');

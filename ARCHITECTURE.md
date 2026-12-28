@@ -23,13 +23,16 @@ roccky-lite/
 │   │   ├── transport.js      fetch aman: UA browser, cookie jar, cap, SSRF, spool
 │   │   ├── apis.js           provider publik + circuit breaker + sendApiMedia
 │   │   └── scrapers/         download/{index,social,youtube}.js, explore.js,
-│   │                         maker.js, tools.js, ai.js, busuu.js, duolingo.js
+│   │                         maker.js, tools.js, ai.js, busuu.js, duolingo.js,
+│   │                         amrender.js (klien GitHub Actions render AM)
 │   ├── data/                 db.js (Mongo primer + SQLite mirror), state.js (kv),
-│   │                         session.js (cookie per-user AES-256-GCM, ctx.sessions)
+│   │                         session.js (cookie per-user AES-256-GCM, ctx.sessions),
+│   │                         jobs.js (job render persisten, ctx.jobs)
 │   ├── media/                interactive.js (button/list/card/album),
 │   │                         audio.js (sniff + VN Opus), ffmpeg.js (binary statis +
 │   │                         antrean konversi 1 job), ffmpeg-command.js
-│   │                         (progress+limit/refund), thumbnail.js,
+│   │                         (progress+limit/refund), photo-fit.js (mode foto render
+│   │                         via ffmpeg), thumbnail.js,
 │   │                         media-command-helpers.js
 │   ├── events/events.js      anticall, welcome/goodbye, expiry premium/sewa
 │   └── dev/                  dry-run.js (mock), check.js (syntax semua file)

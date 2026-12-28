@@ -1,0 +1,393 @@
+name: amrender
+run-name: amrender ${{ inputs.request_id }}
+
+# Render preset Alight Motion untuk bot ROCCKY (command .amrender/.jjam).
+# Salin file ini ke repo render khusus milik owner sebagai
+# .github/workflows/amrender.yml, lalu isi config amrender di bot
+# (githubToken PAT + repo). Berfungsi juga bila repo render = repo bot.
+# Mesin: skill adamnursetyawan3/amrender-skill, commit di-pin.
+# Headless eksplisit: inspect/render jalan di bawah xvfb-run (display
+# virtual) karena runner tidak punya display; jalur GL software Mesa yang
+# sudah terbukti tidak diubah (tanpa LIBGL_ALWAYS_SOFTWARE/EGL_PLATFORM,
+# agar tidak menggeser perilaku render yang sudah jalan).
+# Semua input diteruskan lewat env var, bukan interpolasi ke script.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect (metadata saja) atau render (MP4)
+        required: true
+        type: choice
+        options: [inspect, render]
+      preset_url:
+        description: URL preset Alight Motion (alight.link / alightcreative.com)
+        required: true
+        type: string
+      media_urls:
+        description: JSON array URL foto/video pengisi slot (mode render)
+        required: false
+        default: '[]'
+        type: string
+      audio_url:
+        description: URL audio pengganti opsional (mode render)
+        required: false
+        default: ''
+        type: string
+      res:
+        description: Tinggi video keluaran (px)
+        required: false
+        default: '720'
+        type: string
+      fps:
+        description: Frame per detik
+        required: false
+        default: '30'
+        type: string
+      request_id:
+        description: ID permintaan unik dari bot
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amrender-${{ inputs.request_id }}
+  cancel-in-progress: false
+
+jobs:
+  amrender:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODE: ${{ inputs.mode }}
+      PRESET_URL: ${{ inputs.preset_url }}
+      MEDIA_URLS: ${{ inputs.media_urls }}
+      AUDIO_URL: ${{ inputs.audio_url }}
+      RES: ${{ inputs.res }}
+      FPS: ${{ inputs.fps }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - name: Validasi input
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          from urllib.parse import urlparse
+          if os.environ['MODE'] not in ('inspect', 'render'):
+              sys.exit('mode tidak valid')
+          if not re.fullmatch(r'[A-Za-z0-9-]{8,64}', os.environ['REQUEST_ID']):
+              sys.exit('request_id tidak valid')
+          preset = urlparse(os.environ['PRESET_URL'])
+          if preset.scheme != 'https' or preset.hostname not in ('alight.link', 'alightcreative.com', 'www.alightcreative.com') or preset.username or preset.password:
+              sys.exit(f'preset_url ditolak: host {preset.hostname}')
+          try:
+              media_urls = json.loads(os.environ.get('MEDIA_URLS') or '[]')
+          except json.JSONDecodeError:
+              sys.exit('media_urls bukan JSON valid')
+          if not isinstance(media_urls, list) or len(media_urls) > 35:
+              sys.exit('media_urls harus array maks 35 URL')
+          for value in media_urls:
+              media = urlparse(str(value))
+              if media.scheme != 'https' or not media.hostname or media.username or media.password:
+                  sys.exit('media_urls harus HTTPS publik tanpa kredensial')
+          if os.environ['MODE'] == 'render' and not media_urls:
+              sys.exit('mode render butuh minimal 1 media_url')
+          audio_url = os.environ.get('AUDIO_URL') or ''
+          if audio_url:
+              audio = urlparse(audio_url)
+              if audio.scheme != 'https' or not audio.hostname or audio.username or audio.password:
+                  sys.exit('audio_url harus HTTPS publik tanpa kredensial')
+          if not os.environ['RES'].isdigit() or not (320 <= int(os.environ['RES']) <= 2160):
+              sys.exit('res tidak valid')
+          if not os.environ['FPS'].isdigit() or not (1 <= int(os.environ['FPS']) <= 60):
+              sys.exit('fps tidak valid')
+          print('input valid')
+          PY
+
+      - name: Checkout amrender-skill (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: adamnursetyawan3/amrender-skill
+          ref: 79bfe3c8d5ffaadc9066cc2ccf00ffd49c798d82
+          path: amrender-skill
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Info runner
+        run: |
+          nproc
+          free -h | head -2
+          node --version
+          command -v ffmpeg || echo "ffmpeg belum ada, diinstall di langkah berikutnya"
+
+      - name: Buat wrapper ffmpeg executable
+        run: chmod +x amrender-skill/scripts/amffmpegwrapper.mjs
+
+      # Cache paket .deb + daftar apt: install ffmpeg dari cache lokal
+      # jauh lebih cepat dan tidak tergantung mirror apt yang kadang
+      # macet belasan menit. Naikkan versi key (v1 -> v2) untuk
+      # memaksa refresh paket.
+      - name: Cache paket apt (ffmpeg/EGL/xvfb)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/apt-cache/archives
+            ~/apt-cache/lists
+          key: amrender-apt-v1-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Cache npm dependensi skill
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: amrender-npm-v1-${{ runner.os }}-${{ hashFiles('amrender-skill/package.json') }}
+          restore-keys: |
+            amrender-npm-v1-${{ runner.os }}-
+
+      - name: Install ffmpeg + library EGL/GLES + xvfb (render headless)
+        timeout-minutes: 6
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          # Hanya install yang belum ada. Urutan: cache .deb lokal dulu
+          # (tanpa jaringan), fallback mirror apt dengan timeout.
+          need=()
+          command -v ffmpeg >/dev/null || need+=(ffmpeg)
+          command -v ffprobe >/dev/null || need+=(ffmpeg)
+          ldconfig -p | grep -q 'libEGL\.so' || need+=(libegl1 libgl1 libgles2)
+          ldconfig -p | grep -q 'libxkbcommon\.so' || need+=(libxkbcommon0)
+          command -v Xvfb >/dev/null || need+=(xvfb)
+          if [ "${#need[@]}" -eq 0 ]; then
+            echo "ffmpeg + EGL/GLES + xvfb sudah tersedia, skip apt."
+          else
+            echo "Install: ${need[*]}"
+            mkdir -p "$HOME/apt-cache/archives/partial" "$HOME/apt-cache/lists/partial"
+            installed=0
+            if ls "$HOME"/apt-cache/archives/*.deb >/dev/null 2>&1; then
+              echo "Coba install dari cache .deb lokal..."
+              sudo cp -a "$HOME/apt-cache/lists/." /var/lib/apt/lists/ 2>/dev/null || true
+              if sudo apt-get install -y -qq --no-install-recommends --no-download \
+                   -o Dir::Cache::Archives="$HOME/apt-cache/archives" "${need[@]}"; then
+                installed=1
+                echo "Install dari cache berhasil."
+              else
+                echo "Cache tidak lengkap, fallback ke mirror apt."
+              fi
+            fi
+            if [ "$installed" -eq 0 ]; then
+              APT_OPTS=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+              sudo apt-get "${APT_OPTS[@]}" update -qq || true
+              sudo apt-get "${APT_OPTS[@]}" install -y -qq --no-install-recommends \
+                -o Dir::Cache::Archives="$HOME/apt-cache/archives" "${need[@]}"
+              # Simpan daftar apt untuk run berikutnya (cache action
+              # menyimpan ~/apt-cache di akhir job).
+              sudo cp -a /var/lib/apt/lists/. "$HOME/apt-cache/lists/" 2>/dev/null || true
+              sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-cache" || true
+            fi
+          fi
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+          command -v xvfb-run
+
+      - name: Install dependensi skill
+        working-directory: amrender-skill
+        run: |
+          start=$(date +%s)
+          npm install --no-audit --no-fund
+          echo "npm install: $(( $(date +%s) - start ))s"
+
+      - name: Setup mesin am-render
+        working-directory: amrender-skill
+        run: |
+          start=$(date +%s)
+          npx am-render setup
+          echo "am-render setup: $(( $(date +%s) - start ))s"
+
+      - name: Inspect preset
+        working-directory: amrender-skill
+        run: |
+          set -o pipefail
+          echo "[amrender] tahap: inspect preset (headless xvfb)"
+          start=$(date +%s)
+          xvfb-run -a -s "-screen 0 1280x1024x24" node scripts/amrendercli.js inspect "$PRESET_URL" | tee "$RUNNER_TEMP/inspect.json"
+          echo "inspect: $(( $(date +%s) - start ))s"
+          python3 -c "import json,sys; d=json.load(open('$RUNNER_TEMP/inspect.json')); sys.exit(0 if d.get('ok') else 'inspect preset gagal')"
+
+      # Metadata lengkap (opsional, tidak pernah menggagalkan inspect):
+      # gali XML preset dari share link bila bisa ditemukan di halaman
+      # preset, lalu turunkan nama file XML, rasio, CC, audio, creator,
+      # dan waktu tampil slot secara konservatif. Heuristik CC: layer
+      # berlabel CC/coloring/color correction; tanpa bukti = field
+      # tidak ditulis (bot menyembunyikan barisnya, tidak mengarang).
+      - name: Perkaya metadata preset dari XML
+        env:
+          INSPECT_JSON: ${{ runner.temp }}/inspect.json
+        run: |
+          python3 - <<'PY'
+          import json, math, os, re, sys, urllib.request
+          path = os.environ['INSPECT_JSON']
+          try:
+              data = json.load(open(path))
+          except Exception:
+              sys.exit(0)
+          if not data.get('ok'):
+              sys.exit(0)
+          def fetch(url, limit=4_000_000):
+              req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  return resp.geturl(), resp.read(limit).decode('utf-8', 'replace')
+          xml, xml_name = '', ''
+          try:
+              final_url, html = fetch(os.environ['PRESET_URL'])
+              candidates = re.findall(r'https://[^"\'\\ ]+\.xml(?:\?[^"\'\\ ]*)?', html)
+              if final_url.split('?')[0].endswith('.xml'):
+                  candidates.insert(0, final_url)
+              for candidate in candidates[:3]:
+                  try:
+                      _, text = fetch(candidate.replace('\\/', '/'))
+                  except Exception:
+                      continue
+                  if '<scene' in text or '<project' in text or 'alight' in text.lower():
+                      xml, xml_name = text, candidate.split('?')[0].rsplit('/', 1)[-1]
+                      break
+          except Exception as error:
+              print(f'metadata XML tidak tersedia: {type(error).__name__}')
+          if xml_name:
+              data.setdefault('xmlFileName', xml_name)
+          width, height = data.get('width') or 0, data.get('height') or 0
+          if width and height:
+              d = math.gcd(int(width), int(height)) or 1
+              data.setdefault('ratios', [f'{int(width)//d}:{int(height)//d}'])
+          if xml:
+              labels = re.findall(r'(?:label|name|title)\s*=\s*"([^"]{1,80})"', xml, re.I)
+              cc_layers = [x for x in labels if re.search(r'\bcc\b|coloring|color correction', x, re.I)]
+              coloring = bool(re.search(r'coloring|color correction|colorbalance|hue', xml, re.I))
+              if cc_layers or coloring:
+                  data.setdefault('cc', {'has': True, 'layers': len(cc_layers), 'coloring': coloring})
+              if re.search(r'<audio[\s>]|type\s*=\s*"audio"|\.(mp3|m4a|ogg|wav)(?:"|\?)', xml, re.I):
+                  data.setdefault('hasAudio', True)
+              creator = re.search(r'(?:creator|author)\s*=\s*"([^"]{1,80})"', xml, re.I)
+              if creator:
+                  data.setdefault('creator', creator.group(1))
+              starts = [int(x) for x in re.findall(r'startTime\s*=\s*"(\d+)"', xml)]
+              slots = data.get('slots') or []
+              if slots and len(starts) >= len(slots):
+                  for slot, start in zip(slots, starts):
+                      slot.setdefault('startMs', start)
+          json.dump(data, open(path, 'w'))
+          print('metadata diperkaya:', sorted(k for k in data if k in
+                ('xmlFileName', 'ratios', 'cc', 'hasAudio', 'creator')))
+          PY
+
+      - name: Unduh media pengisi slot
+        if: inputs.mode == 'render'
+        run: |
+          echo "[amrender] tahap: unduh media pengisi slot"
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          urls = json.loads(os.environ['MEDIA_URLS'])
+          paths = []
+          for index, url in enumerate(urls):
+              # Ekstensi dari path URL; default jpg. CLI mendeteksi isi file.
+              ext = url.split('?')[0].rsplit('.', 1)[-1].lower()
+              if ext not in ('jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'mov', 'webm', 'mkv'):
+                  ext = 'jpg'
+              path = os.path.join(os.environ['RUNNER_TEMP'], f'media-{index}.{ext}')
+              result = subprocess.run(
+                  ['curl', '-fsSL', '--max-time', '120', '--max-filesize', '33554432',
+                   '-A', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/139.0.0.0 Mobile Safari/537.36',
+                   '-e', 'https://qu.ax/', url, '-o', path],
+                  capture_output=True, text=True)
+              if result.returncode != 0:
+                  sys.exit(f'unduh media {index + 1} gagal')
+              if os.path.getsize(path) == 0:
+                  sys.exit(f'media {index + 1} kosong')
+              with open(path, 'rb') as fh:
+                  if fh.read(64).lstrip().startswith(b'<'):
+                      sys.exit(f'media {index + 1} bukan file media (halaman HTML dari uploader)')
+              paths.append(path)
+              print(f'media {index + 1}: {os.path.getsize(path)} byte')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write('MEDIA_PATHS=' + ','.join(paths) + '\n')
+          PY
+
+      - name: Render MP4
+        if: inputs.mode == 'render'
+        working-directory: amrender-skill
+        run: |
+          set -o pipefail
+          echo "[amrender] tahap: render MP4 (headless xvfb, res=$RES fps=$FPS)"
+          start=$(date +%s)
+          xvfb-run -a -s "-screen 0 1280x1024x24" node scripts/amrendercli.js render "$PRESET_URL" \
+            --media "$MEDIA_PATHS" \
+            --res "$RES" --fps "$FPS" \
+            --out "$RUNNER_TEMP/amrender_out.mp4" | tee "$RUNNER_TEMP/render.json"
+          echo "render: $(( $(date +%s) - start ))s"
+          python3 -c "import json,sys; d=json.load(open('$RUNNER_TEMP/render.json')); sys.exit(0 if d.get('ok') else 'render gagal')"
+          ls -la "$RUNNER_TEMP/amrender_out.mp4"
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration,size -of default=noprint_wrappers=1 "$RUNNER_TEMP/amrender_out.mp4"
+
+      # Ganti audio (opsional): kegagalan di sini tidak menggagalkan
+      # render — MP4 asli tetap di-upload, render.json mencatat
+      # audioReplaced/audioNote agar bot bisa memberi tahu user jujur.
+      - name: Ganti audio hasil render
+        if: inputs.mode == 'render' && inputs.audio_url != ''
+        run: |
+          echo "[amrender] tahap: ganti audio"
+          python3 - <<'PY'
+          import json, os, subprocess
+          temp = os.environ['RUNNER_TEMP']
+          mp4 = os.path.join(temp, 'amrender_out.mp4')
+          audio = os.path.join(temp, 'audio-pengganti')
+          out = os.path.join(temp, 'amrender_audio.mp4')
+          note = ''
+          try:
+              subprocess.run(['curl', '-fsSL', '--max-time', '120', '--max-filesize', '33554432',
+                              '-A', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/139.0.0.0 Mobile Safari/537.36',
+                              '-e', 'https://qu.ax/', os.environ['AUDIO_URL'], '-o', audio],
+                             check=True, capture_output=True, text=True)
+              if os.path.getsize(audio) == 0:
+                  raise RuntimeError('audio kosong')
+              with open(audio, 'rb') as fh:
+                  if fh.read(64).lstrip().startswith(b'<'):
+                      raise RuntimeError('audio bukan file media (halaman HTML dari uploader)')
+              duration = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                                         '-of', 'csv=p=0', mp4],
+                                        check=True, capture_output=True, text=True).stdout.strip()
+              subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', mp4, '-i', audio,
+                              '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac',
+                              '-t', duration, out],
+                             check=True, capture_output=True, text=True)
+              if os.path.getsize(out) == 0:
+                  raise RuntimeError('hasil ganti audio kosong')
+              os.replace(out, mp4)
+              replaced = True
+          except Exception as error:
+              replaced = False
+              note = str(error)[:160] or type(error).__name__
+              print(f'ganti audio gagal, pakai audio preset: {note}')
+          render_path = os.path.join(temp, 'render.json')
+          try:
+              render = json.load(open(render_path))
+          except Exception:
+              render = {'ok': True}
+          render['audioReplaced'] = replaced
+          if note:
+              render['audioNote'] = note
+          json.dump(render, open(render_path, 'w'))
+          PY
+
+
+      - name: Upload hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: amrender-${{ inputs.request_id }}
+          path: |
+            ${{ runner.temp }}/inspect.json
+            ${{ runner.temp }}/render.json
+            ${{ runner.temp }}/amrender_out.mp4
+          retention-days: 3
+          if-no-files-found: error

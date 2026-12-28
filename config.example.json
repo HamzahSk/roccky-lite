@@ -9,5 +9,19 @@
   "mongoDb": "roccky_lite",
   "menuImage": "https://raw.githubusercontent.com/HamzahSk/Aiyam-media/main/undefined/1754816025167.jpeg",
   "sessionSecret": "",
-  "aiGateway": { "apiKey": "", "url": "", "model": "" }
+  "aiGateway": {
+    "apiKey": "",
+    "url": "",
+    "model": ""
+  },
+  "githubToken": "",
+  "amrender": {
+    "repo": "rockyyrec/rockybot-tools",
+    "workflow": "amrender.yml",
+    "branch": "main",
+    "defaultRes": 720,
+    "maxRes": 1080,
+    "fps": 30,
+    "maxConcurrentRenders": 2
+  }
 }
