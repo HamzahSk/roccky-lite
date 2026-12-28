@@ -3,7 +3,7 @@
 import {
   ytDownload, ytInfo, ytPlaylist, ytHubHealth, ytId,
 } from '../../lib/net/scrapers/download/youtube.js';
-import { fmtBytesOrNull } from '../../lib/core/format.js';
+import { fmtClock } from '../../lib/core/format.js';
 import { downloadContext, trunc, fail } from '../../lib/media/media-command-helpers.js';
 
 export default {
@@ -12,7 +12,7 @@ export default {
   async run(ctx) {
     const { client, jid, command, net, ui, prefix } = ctx;
     const h = downloadContext(ctx);
-    const { send, sendUrl, card, usage, job, input, tokens, opts } = h;
+    const { send, sendUrl, card, preview, buttons, usage, job, input, tokens, opts } = h;
     try {
       if (command === 'ytmp3' || command === 'ytmp4') {
         const target = input || tokens.find((t) => ytId(t));
@@ -26,15 +26,30 @@ export default {
           const format = command === 'ytmp3' ? 'mp3' : 'mp4';
           const d = await ytDownload(net, target, format,
             (stage) => { p?.update(`⏳ YouTube: ${stage}…`); });
-          const size = await sendUrl(d.downloadUrl, {
+          // Preview link dulu (judul/durasi/thumbnail), baru medianya,
+          // lalu tombol format lain tanpa thumbnail — sama seperti .play.
+          const fmtLabel = `${format.toUpperCase()}${format === 'mp4' ? ' ±720p' : ' 128kbps'}`;
+          await preview({
+            title: d.title || 'YouTube',
+            body: [fmtLabel, fmtClock(d.duration) && `⏱️ ${fmtClock(d.duration)}`]
+              .filter(Boolean).join(' • '),
+            lines: [
+              `${format === 'mp3' ? '🎵' : '🎬'} *${trunc(d.title || 'YouTube', 200)}*`,
+              `🎞️ ${fmtLabel}`,
+              fmtClock(d.duration) && `⏱️ ${fmtClock(d.duration)}`,
+              format === 'mp3' ? '⏳ Mengirim audio…' : '⏳ Mengirim video…',
+            ],
+            thumbnailUrl: d.thumbnail,
+            sourceUrl: `https://www.youtube.com/watch?v=${d.id}`,
+            mediaType: format === 'mp4' ? 2 : 1,
+          });
+          await sendUrl(d.downloadUrl, {
             type: format === 'mp3' ? 'audio' : 'video',
             caption: trunc(d.title || 'YouTube', 300),
+            seconds: d.duration || undefined,
           });
-          await card({
+          await buttons({
             title: '🎬 YouTube',
-            lines: [d.title, `🎞️ ${format.toUpperCase()}${format === 'mp4' ? ' ±720p' : ''}`,
-              fmtBytesOrNull(size) && `📦 ${fmtBytesOrNull(size)}`],
-            thumbnailUrl: d.thumbnail,
             buttons: [
               { text: '🎵 MP3', id: `${prefix}ytmp3 ${target}` },
               { text: '🎬 MP4', id: `${prefix}ytmp4 ${target}` },
