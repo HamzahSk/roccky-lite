@@ -4,5 +4,7 @@
   "prefix": ".",
   "city": "Pontianak",
   "concurrency": 3,
-  "queueCap": 12
+  "queueCap": 12,
+  "mongoUri": "",
+  "mongoDb": "roccky_lite"
 }

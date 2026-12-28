@@ -1,8 +1,8 @@
 # roccky-lite
 
 Bot WhatsApp **sangat ringan** di atas Bun + [zapo-js](https://zapo.to),
-plugin `.js` eksternal lazy + hot-reload, 25 command, nol dependensi
-selain zapo-js. Dua mode jalan dari satu codebase:
+plugin `.js` eksternal lazy + hot-reload, 27 command, database
+MongoDB (opsional) + fallback SQLite lokal. Dua mode jalan dari satu codebase:
 
 1. **Mode source — Wispbyte** (rekomendasi server ROCCKY: RAM 562 MB,
    CPU 35%, disk 1 GB): `git pull` + `bun install` + `bun run index.js`
@@ -20,14 +20,54 @@ API publik.
 
 | Kategori | Command |
 |---|---|
-| basic | `.ping` `.menu` `.buttons` `.list` `.progress` `.help` `.album <url…>` `.poll Q \| A \| B` |
+| basic | `.ping` `.menu` `.buttons` `.list` `.progress` `.help` `.album <url…>` `.poll Q \| A \| B` `.profile` |
 | group | `.antilink on/off` `.welcome on/off` `.groupinfo` `.tagall` (admin) |
 | tools | `.cuaca [kota]` `.kurs [jml] USD IDR` `.tr en <teks>` `.wiki <topik>` `.qr <teks>` `.sholat [kota]` |
 | media | `.dl <url media>` `.sticker <url>` / reply gambar |
 | fun | `.math` `.tebak` `.jawab <jawaban>` |
-| owner | `.stats` `.reload` (khusus `OWNER_NUMBER`) |
+| owner | `.stats` `.reload` `.db` (khusus `OWNER_NUMBER`) |
 
 `.help` dibangun dari header plugin tanpa meng-import semuanya.
+
+## Database (MongoDB + fallback lokal)
+
+Tanpa konfigurasi apa pun bot jalan **lokal murni**: SQLite
+`.auth/state.sqlite` (file yang sama dengan state kv, satu koneksi).
+Set env `MONGODB_URI` (atau `mongoUri` di `config.json`) untuk
+menjadikan **MongoDB primer**; SQLite tetap **mirror/fallback**:
+
+- Tulis dual-write (Mongo + lokal). Mongo mati di tengah jalan →
+  operasi dilayani lokal, mode jadi `local (mongo degraded)`,
+  reconnect dicoba setelah cooldown 60 dtk (dicek saat operasi
+  berikutnya, tanpa interval). Tulis saat degraded ditandai `dirty`
+  dan di-push saat reconnect — tidak hilang.
+- Mongo tidak terjangkau saat start → bot tetap start lokal + log
+  jujur. URI tidak pernah di-log (hanya host/db ter-masking).
+- Driver `mongodb` di-import **lazy hanya bila URI diset** — tanpa URI
+  biaya RAM nol. Tuning ringan: pool maks 3/min 0, koneksi idle
+  ditutup 60 dtk, heartbeat 30 dtk, timeout 4 dtk, kompresor
+  zstd/zlib (zlib bawaan; zstd native tidak dipasang), `w:1`,
+  `primaryPreferred`, cache doc panas TTL 30 dtk cap 256, touch
+  per pesan ter-throttle 60 dtk + increment di-coalesce.
+  Tanpa change stream/transaksi/aggregation di jalur pesan.
+- Nama database: `MONGODB_DB` / `mongoDb`, default `roccky_lite`.
+
+Koleksi (index unik `id`; `lastSeen` di users/chats saja):
+
+| Koleksi | Isi utama |
+|---|---|
+| `users` | `id` (JID), `name`, `premium`, `premiumUntil`, `limit`, `xp`, `level`, `money`, `banned`, `warn`, `registered`, `afk`, `afkReason`, `commandCount`, `createdAt`, `lastSeen` |
+| `chats` | `id`, `isGroup`, `name`, `antilink`, `welcome`, `goodbye`, `mute`, `banned`, `messageCount`, `createdAt`, `lastSeen` |
+| `groups` | `id`, `subject`, `desc`, `owner`, `participants`, `admins`, `memberCount`, toggle moderasi, `createdAt`, `updatedAt` |
+| `settings` | doc `global`: `mode`, `autoread`, `autotyping`, `anticall`, `prefix`, + key bebas |
+
+API plugin: `ctx.db.users.get/upsert/inc`, sama untuk `chats`/`groups`,
+`ctx.db.settings.get(key, fallback)/set(key, value)`, `ctx.db.mode()`,
+`ctx.db.stats()`. `get()` id baru mengembalikan doc default lengkap
+(belum tersimpan). Cek live: `.db` (owner) dan `.profile`.
+
+Panduan Atlas (region, allowlist, M0) di [WISPBYTE.md](WISPBYTE.md).
+Jangan simpan media/base64 di Mongo — doc kecil saja.
 
 ## Jalan di Wispbyte (mode source)
 
@@ -110,6 +150,8 @@ bun run dry                # mock semua command+hook+antrean, tanpa WA/jaringan
 
 ## Aturan ringan
 
-Hanya 2 dependensi. Tanpa sharp/ffmpeg/mongodb/undici/axios/cheerio.
+Dependensi: zapo-js + store-sqlite + driver `mongodb` (lazy,
+hanya di-import bila `MONGODB_URI` diset). Tanpa sharp/ffmpeg/
+undici/axios/cheerio.
 Sticker pakai `Bun.Image` bawaan. Fitur berat lewat `fetch` ke layanan
 luar. Detail di [PLAN.md](PLAN.md).

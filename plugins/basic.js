@@ -1,6 +1,6 @@
-// commands: ping, menu, buttons, list, progress, help, album, poll
+// commands: ping, menu, buttons, list, progress, help, album, poll, profile
 // category: basic
-// description: ping/menu/help/button/list/progress/album/poll
+// description: ping/menu/help/button/list/progress/album/poll/profile
 // Plugin eksternal tanpa import apa pun — helper dari ctx host, jadi file
 // ini jalan apa adanya di samping binary maupun dari source Wispbyte.
 const uptime = () => {
@@ -9,7 +9,7 @@ const uptime = () => {
 };
 
 export default {
-  commands: ['ping', 'menu', 'buttons', 'list', 'progress', 'help', 'album', 'poll'],
+  commands: ['ping', 'menu', 'buttons', 'list', 'progress', 'help', 'album', 'poll', 'profile'],
   category: 'basic',
   async run(ctx) {
     const { client, jid, command, text, state, ui, prefix } = ctx;
@@ -58,6 +58,16 @@ export default {
         return;
       }
       await send(ui.pollMessage(question, options));
+    } else if (command === 'profile') {
+      const me = ctx.senderAlt || ctx.sender || jid;
+      const u = await ctx.db.users.get(me);
+      const premium = u.premium || u.premiumUntil > Date.now();
+      await send([
+        `👤 *Profil* ${u.name ? `— ${u.name}` : ''}`,
+        `⭐ Premium: ${premium ? 'ya' : 'tidak'} • 🎟️ Limit: ${u.limit}`,
+        `✨ XP ${u.xp} • Level ${u.level} • 💰 Money ${u.money}`,
+        `⌨️ Command dipakai: ${u.commandCount}${u.banned ? ' • ⛔ banned' : ''}`,
+      ].join('\n'));
     } else if (command === 'album') {
       const urls = text.split(/\s+/).filter((u) => /^https?:\/\//.test(u)).slice(0, 10);
       if (urls.length < 2) {

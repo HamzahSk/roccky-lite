@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@zapo-js/store-sqlite": "^1.4.0",
+    "mongodb": "^8.0.0",
     "zapo-js": "^1.14.0"
   },
   "description": "Bot WhatsApp sangat ringan Bun + zapo-js: mode source Wispbyte (562MB/35% CPU) atau binary Takashi Pterodactyl, plugin lazy eksternal",
@@ -17,5 +18,5 @@
     "start": "bun --smol index.js"
   },
   "type": "module",
-  "version": "0.3.1"
+  "version": "0.4.0"
 }

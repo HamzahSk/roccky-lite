@@ -11,11 +11,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { liteHome, loadConfig } from './lib/home.js';
 import { loadPlugins, watchPlugins } from './lib/plugins.js';
 import { createState } from './lib/state.js';
+import { createDatabase } from './lib/db.js';
 import { createNet } from './lib/net.js';
 import { createQueue } from './lib/queue.js';
 import * as ui from './lib/interactive.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.4.0';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -26,11 +27,19 @@ if (process.argv.includes('--help')) {
   console.log(`roccky-lite ${VERSION}
 Pakai: bun run index.js | ./roccky-lite [--dry-run]
 Env: BOT_PHONE=628xxx (pairing), OWNER_NUMBER=628xxx, PREFIX=., CITY=Pontianak
+Env database (opsional): MONGODB_URI=mongodb+srv://... (tanpa ini: SQLite lokal)
 File eksternal: plugins/*.js, config.json, .auth/ (session+state+tmp)`);
   process.exit(0);
 }
 
 const state = createState(HOME);
+// Database: MongoDB primer bila MONGODB_URI diset, SQLite lokal selalu
+// mirror/fallback. Init async tidak memblokir connect WhatsApp; dry-run
+// dipaksa lokal agar tes tidak menyentuh Mongo asli.
+const db = createDatabase({
+  home: HOME, state,
+  config: DRY ? { ...config, mongoUri: '' } : config,
+});
 let registry = await loadPlugins(join(HOME, 'plugins'));
 const queue = createQueue({ concurrency: config.concurrency, cap: config.queueCap });
 console.log(`[lite] v${VERSION} home=${HOME} ${registry.size} command `
@@ -39,6 +48,7 @@ console.log(`[lite] v${VERSION} home=${HOME} ${registry.size} command `
 console.log(config.phone
   ? `[lite] pairing code untuk ${config.phone.slice(0, 3)}…${config.phone.slice(-2)}`
   : '[lite] phone belum diset: mode QR');
+db.init().catch(() => {});
 
 const numOf = (jid) => String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
 const LINK_RE = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/|t\.me\/)/i;
@@ -62,7 +72,7 @@ function baseCtx(event, extra = {}) {
     isGroup: jid.endsWith('@g.us'),
     isOwner: Boolean(config.owner)
       && (numOf(sender) === config.owner || numOf(senderAlt) === config.owner),
-    state, ui, net, config, prefix: config.prefix, registry, dry: DRY,
+    state, db, ui, net, config, prefix: config.prefix, registry, dry: DRY,
     host: { reloadPlugins, queueStats: () => queue.stats() },
     ...extra,
   };
@@ -84,6 +94,24 @@ function extractText(message) {
 // Jalur pesan panas: saring murah dulu (fromMe/status/newsletter/prefix),
 // JSON.parse hanya untuk payload button, dispatch Map O(1), kerja plugin
 // masuk antrean terbatas — pesan biasa tanpa prefix tidak menyentuh apa pun.
+// Touch database ter-throttle: maks 1 antrean tulis/60 dtk per user+chat,
+// fire-and-forget + coalescing di lib/db.js — jalur pesan tidak menunggu.
+const lastTouch = new Map();
+function touchDb(event, jid, isGroup, isCommand) {
+  const sender = event.key.participantAlt || event.key.participant || jid;
+  const key = `${sender}|${jid}`;
+  const now = Date.now();
+  if (now - (lastTouch.get(key) || 0) < 60_000) return;
+  lastTouch.set(key, now);
+  if (lastTouch.size > 1024) lastTouch.clear();
+  try {
+    db.touch({
+      userId: sender, chatId: jid, isGroup, isCommand,
+      name: event.pushName || event.notifyName || '',
+    });
+  } catch { /* touch tidak boleh mengganggu dispatch */ }
+}
+
 async function handleMessage(event) {
   const key = event?.key;
   if (!key?.remoteJid || key.fromMe) return;
@@ -105,6 +133,7 @@ async function handleMessage(event) {
     }
   }
 
+  touchDb(event, jid, isGroup, text.startsWith(config.prefix));
   if (!text.startsWith(config.prefix)) return;
   const body = text.slice(config.prefix.length).trimStart();
   const space = body.indexOf(' ');
@@ -139,8 +168,26 @@ async function handleMessage(event) {
 
 async function handleGroup(event) {
   if (!event?.groupJid) return;
+  // Simpan metadata grup ke database (event grup jarang, bukan jalur
+  // panas); gagal metadata tidak mengganggu hook welcome dll.
+  if (client?.group?.queryGroupMetadata) {
+    client.group.queryGroupMetadata(event.groupJid).then((meta) => {
+      const participants = (meta.participants || []).map((p) => p.phoneNumber || p.jid);
+      const admins = (meta.participants || [])
+        .filter((p) => p.isAdmin || p.isSuperAdmin)
+        .map((p) => p.phoneNumber || p.jid);
+      return Promise.all([
+        db.groups.upsert(event.groupJid, {
+          subject: meta.subject || '', desc: meta.desc || '',
+          owner: meta.owner || '', participants, admins,
+          memberCount: meta.size ?? participants.length,
+        }),
+        db.chats.upsert(event.groupJid, { isGroup: true, name: meta.subject || '' }),
+      ]);
+    }).catch(() => {});
+  }
   const ctx = {
-    client, event, jid: event.groupJid, state, ui, net, config,
+    client, event, jid: event.groupJid, state, db, ui, net, config,
     prefix: config.prefix, registry, dry: DRY,
     host: { reloadPlugins, queueStats: () => queue.stats() },
   };
@@ -246,6 +293,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, async () => {
     stopped = true;
     try { await client.disconnect(); } catch { /* panel mematikan proses */ }
+    await db.close().catch(() => {}); // flush touch + tutup Mongo
     state.close();
     process.exit(0);
   });
@@ -368,7 +416,9 @@ async function runDry() {
   await run('groupinfo', ev('.groupinfo', { jid: GROUP }), () => lastText().includes('Grup Tes'));
   await run('tagall', ev('.tagall halo', { jid: GROUP }),
     () => (sent[sent.length - 1].content.contextInfo?.mentionedJid?.length || 0) === 3);
-  await run('stats-owner', ev('.stats'), () => lastText().includes('stats'));
+  await run('profile', ev('.profile'), () => lastText().includes('Profil') && lastText().includes('Limit'));
+  await run('db-owner', ev('.db'), () => lastText().includes('Database') && lastText().includes('local'));
+  await run('stats-owner', ev('.stats'), () => lastText().includes('stats') && lastText().includes('Database:'));
   await run('reload-owner', ev('.reload'), () => lastText().includes('di-reload'));
   await run('stats-nonowner', ev('.stats', { jid: '628999999999@s.whatsapp.net' }),
     () => lastText().includes('khusus owner'));
@@ -378,6 +428,118 @@ async function runDry() {
   await handleMessage({ key: { remoteJid: 'status@broadcast', id: 'x', fromMe: false }, message: { conversation: '.ping' } });
   await handleMessage({ key: { remoteJid: '628111111111@s.whatsapp.net', id: 'y', fromMe: true }, message: { conversation: '.ping' } });
   check('abaikan non-command/status/fromMe', sent.length === beforeIgnored);
+
+  // --- Database: lokal, fallback Mongo mati, degraded->retry ----------
+  {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const tmp = () => mkdtempSync(join(tmpdir(), 'lite-db-'));
+
+    // Lokal murni: default lengkap, CRUD, inc, settings, touch coalesce.
+    const home1 = tmp();
+    const local = createDatabase({ home: home1, config: {} });
+    check('db-local-mode', await local.init() === 'local');
+    const fresh = await local.users.get('6281@s.whatsapp.net');
+    check('db-user-default', fresh.limit === 20 && fresh.level === 1 && fresh.premium === false && fresh.afk === -1);
+    await local.users.upsert('6281@s.whatsapp.net', { name: 'Tes', premium: true });
+    await local.users.inc('6281@s.whatsapp.net', 'xp', 15);
+    const afterInc = await local.users.inc('6281@s.whatsapp.net', 'xp', 5);
+    check('db-user-inc', afterInc.xp === 20 && afterInc.name === 'Tes' && afterInc.premium === true);
+    const cachedCopy = await local.users.get('6281@s.whatsapp.net');
+    cachedCopy.xp = -999; // mutasi hasil get tidak boleh meracuni cache
+    check('db-cache-isolasi', (await local.users.get('6281@s.whatsapp.net')).xp === 20);
+    const chat = await local.chats.upsert(GROUP, { antilink: true });
+    check('db-chat-default', chat.isGroup === true && chat.antilink === true && chat.messageCount === 0);
+    const grp = await local.groups.upsert(GROUP, { subject: 'G', participants: ['a', 'b'], memberCount: 2 });
+    check('db-group', grp.subject === 'G' && grp.participants.length === 2 && grp.welcome === false);
+    check('db-setting-default', await local.settings.get('mode') === 'public'
+      && await local.settings.get('tidakada', 'fallback') === 'fallback');
+    await local.settings.set('autoread', true);
+    await local.settings.set('customKey', 42);
+    check('db-setting-set', await local.settings.get('autoread') === true
+      && await local.settings.get('customKey') === 42);
+    local.touch({ userId: '6281@s.whatsapp.net', name: 'Tes2', chatId: GROUP, isGroup: true, isCommand: true });
+    local.touch({ userId: '6281@s.whatsapp.net', chatId: GROUP, isGroup: true, isCommand: true });
+    await local.flushTouch();
+    check('db-touch-coalesce',
+      (await local.users.get('6281@s.whatsapp.net')).commandCount === 2
+      && (await local.chats.get(GROUP)).messageCount === 2);
+    const st1 = await local.stats();
+    check('db-stats', st1.mode === 'local' && st1.counts.users === 1 && st1.counts.groups === 1);
+    await local.close();
+    rmSync(home1, { recursive: true, force: true });
+
+    // Fallback: URI Mongo unreachable -> tetap start lokal, operasi jalan.
+    const home2 = tmp();
+    const fb = createDatabase({
+      home: home2,
+      config: {
+        mongoUri: 'mongodb://user:rahasia@127.0.0.1:1/roccky_lite',
+        mongoTimeoutMs: 300, mongoRetryMs: 60_000,
+      },
+    });
+    check('db-fallback-mode', await fb.init() === 'local (mongo degraded)');
+    check('db-fallback-host-masking', fb.host() === '127.0.0.1:1/roccky_lite');
+    await fb.users.upsert('6282@s.whatsapp.net', { name: 'Offline' });
+    check('db-fallback-ops', (await fb.users.get('6282@s.whatsapp.net')).name === 'Offline');
+    await fb.close();
+    rmSync(home2, { recursive: true, force: true });
+
+    // Degraded -> retry dengan fake Mongo: tulis saat down (dirty) harus
+    // ter-push saat reconnect, mode kembali mongo.
+    const store = new Map(); // name -> Map(id -> doc)
+    let mongoDown = false;
+    const fakeCollection = (name) => {
+      if (!store.has(name)) store.set(name, new Map());
+      const docs = store.get(name);
+      const guard = () => { if (mongoDown) throw new Error('fake mongo down'); };
+      return {
+        async createIndex() { guard(); return 'id_1'; },
+        async findOne({ id }) { guard(); const d = docs.get(id); return d ? { ...d } : null; },
+        async updateOne({ id }, update, opts) {
+          guard();
+          const cur = docs.get(id) || { ...(opts?.upsert ? update.$setOnInsert || {} : {}), id };
+          Object.assign(cur, update.$set || {});
+          for (const [k, v] of Object.entries(update.$inc || {})) cur[k] = (cur[k] || 0) + v;
+          docs.set(id, cur);
+          return { acknowledged: true };
+        },
+        async bulkWrite(ops) {
+          guard();
+          for (const op of ops) {
+            const { filter, update } = op.updateOne;
+            docs.set(filter.id, { ...(docs.get(filter.id) || {}), ...update.$set });
+          }
+          return { acknowledged: true };
+        },
+        async countDocuments() { guard(); return docs.size; },
+      };
+    };
+    const home3 = tmp();
+    const fake = createDatabase({
+      home: home3,
+      config: { mongoUri: 'mongodb://fake.invalid/roccky_lite', mongoRetryMs: 50 },
+      connectMongo: async () => {
+        if (mongoDown) throw new Error('fake connect down');
+        return { collection: fakeCollection, close: async () => {} };
+      },
+    });
+    check('db-fake-mongo-mode', await fake.init() === 'mongo');
+    await fake.users.upsert('6283@s.whatsapp.net', { xp: 5 });
+    check('db-fake-dual-write', store.get('users').get('6283@s.whatsapp.net')?.xp === 5);
+    mongoDown = true;
+    await fake.users.upsert('6283@s.whatsapp.net', { xp: 99 }); // operasi gagal -> degraded
+    check('db-fake-degraded', fake.mode() === 'local (mongo degraded)'
+      && (await fake.users.get('6283@s.whatsapp.net')).xp === 99);
+    mongoDown = false;
+    fake._test.expireCooldown();
+    await fake.users.get('6283@s.whatsapp.net'); // memicu reconnect background
+    await Bun.sleep(120);
+    check('db-fake-retry-push-dirty', fake.mode() === 'mongo'
+      && store.get('users').get('6283@s.whatsapp.net')?.xp === 99);
+    await fake.close();
+    rmSync(home3, { recursive: true, force: true });
+  }
 
   // Antrean: 3 jalan + cap antre; kelebihan ditolak, bukan ditumpuk.
   const q = createQueue({ concurrency: 1, cap: 1, perChat: 5 });

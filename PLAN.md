@@ -162,3 +162,19 @@ roccky_bot ke sini sebelum spike lulus.
 - Isi server ROCCKY saat dicek **berbeda dari repo main** (lib/ versi
   lain, `.wispbyte/deploy.sh` pending, langkah deploy npm install/build
   yang salah) — bereskan sesuai WISPBYTE.md sebelum start pertama.
+
+## v0.4.0 — database MongoDB + fallback lokal (2026-12-28)
+
+- `lib/db.js`: koleksi `users`/`chats`/`groups`/`settings`, API
+  get/upsert/inc + settings get/set, doc default lengkap.
+- MongoDB primer bila `MONGODB_URI`/`mongoUri` diset (driver lazy,
+  pool 3/0, idle 60 dtk, heartbeat 30 dtk, timeout 4 dtk, zlib,
+  w:1, primaryPreferred, index unik `id` + `lastSeen` users/chats);
+  SQLite `.auth/state.sqlite` selalu mirror/fallback (satu koneksi
+  dengan state kv). Degraded = lokal + retry cooldown 60 dtk +
+  push doc `dirty` saat reconnect. Bot tetap start bila Mongo mati.
+- Jalur pesan: touch ter-throttle 60 dtk/user+chat + coalescing
+  increment, cache doc panas TTL 30 dtk cap 256, projection grup
+  ringan, tanpa change stream/transaksi/aggregation.
+- Command baru `.db` (owner) + `.profile`; `.stats` menampilkan mode
+  database. Total 27 command. Skema + panduan Atlas di README/WISPBYTE.

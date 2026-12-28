@@ -58,6 +58,8 @@ Environment variable (Startup → Environment, atau `config.json`):
 | `OWNER_NUMBER` | disarankan | Nomor owner untuk `.stats`/`.reload`; kosong = command owner mati |
 | `PREFIX` | tidak | Default `.` |
 | `CITY` | tidak | Kota default `.cuaca`/`.sholat`, default `Pontianak` |
+| `MONGODB_URI` | tidak | URI MongoDB Atlas; kosong = SQLite lokal murni. Rahasia — jangan dibagikan/di-commit |
+| `MONGODB_DB` | tidak | Nama database, default `roccky_lite` |
 
 Tentang `--smol`: terverifikasi lokal bahwa
 `MAIN_FILE="--smol index.js"` menghasilkan perintah shell
@@ -100,6 +102,36 @@ baru, `bun install` menyelaraskan dependensi, session/plugin state
 tetap. Ubah file di `plugins/` langsung di panel juga bisa — hot-reload
 tanpa restart (tapi perubahan itu tertimpa `git pull` berikutnya bila
 file yang sama berubah di repo).
+
+## Database: MongoDB Atlas (opsional) + fallback lokal
+
+Default bot jalan lokal murni (SQLite `.auth/state.sqlite`) — cukup
+untuk mulai. Untuk MongoDB primer dengan fallback lokal otomatis:
+
+1. Buat cluster **M0 (free)** di MongoDB Atlas. Node Wispbyte server
+   ini di Eropa (FREE-EU-RO), jadi pilih region Atlas Eropa terdekat,
+   mis. **eu-central-1 (Frankfurt)** — jangan region Asia/US, latensi
+   tiap query ikut jarak.
+2. Database Access: buat user khusus bot (password kuat, simpan di
+   password manager). Network Access: IP panel Wispbyte bisa berubah
+   dan tidak tetap, jadi praktisnya allowlist `0.0.0.0/0` — konsekuensinya
+   siapa pun yang tahu URI+password bisa masuk, jadi password harus
+   kuat dan URI diperlakukan seperti kunci. Bila IP egress panel
+   diketahui tetap, allowlist IP itu saja lebih aman.
+3. Di panel: Startup → Environment → tambah `MONGODB_URI` =
+   `mongodb+srv://user:password@cluster...mongodb.net/?retryWrites=true`
+   (atau `mongoUri` di `config.json`). Restart server.
+4. Console harus menampilkan `[lite] database: mongo <host>/roccky_lite
+   (+ mirror lokal)`. Cek dari WhatsApp: `.db` (owner).
+5. Bila Atlas mati/tidak terjangkau: bot tetap jalan dari SQLite lokal
+   (mode `local (mongo degraded)`), reconnect otomatis tiap ±60 dtk,
+   tulisan selama degraded di-push saat sambung lagi. Data tidak
+   hilang, respons tetap cepat karena mirror lokal + cache doc panas.
+
+Jangan simpan media/base64/file di Mongo (M0 cuma 512 MB dan bikin
+query berat) — Mongo hanya untuk doc user/chat/group/setting kecil.
+Driver di-import lazy hanya bila URI diset, pool maks 3 koneksi,
+jadi RAM panel nyaris tidak berubah saat Mongo mati/tidak diset.
 
 ## Budget di server ini
 

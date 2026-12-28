@@ -37,6 +37,9 @@ export default {
       }
       if (!(await isAdmin(ctx))) { await send('Hanya admin grup / owner yang bisa mengubah ini.'); return; }
       state.set(key, arg === 'on');
+      // Mirror toggle ke doc database (state kv tetap sumber cek cepat).
+      ctx.db?.groups.upsert(jid, { [command]: arg === 'on' }).catch(() => {});
+      ctx.db?.chats.upsert(jid, { isGroup: true, [command]: arg === 'on' }).catch(() => {});
       await send(`✅ ${command} ${arg.toUpperCase()} untuk grup ini.`);
       return;
     }
