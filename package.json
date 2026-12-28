@@ -1,0 +1,1 @@
+{"dependencies":{"@zapo-js/store-sqlite":"^1.4.0","zapo-js":"^1.14.0"},"description":"Eksperimen bot WhatsApp paling ringan: Bun + zapo-js, target panel Pterodactyl RAM 500MB","engines":{"bun":">=1.4.0"},"name":"roccky-lite","private":true,"scripts":{"check":"bun lib/check.js","dry":"bun index.js --dry-run","start":"bun --smol index.js"},"type":"module","version":"0.1.0"}
