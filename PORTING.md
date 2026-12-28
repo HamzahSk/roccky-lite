@@ -33,7 +33,7 @@ source Wispbyte otomatis via git.
 | Fitur | Alasan | Jalur offload |
 |---|---|---|
 | amrender, jjam | render Alight Motion GitHub CI + token | tetap di roccky_bot / CI terpisah |
-| chatgpt, busuu, duolingo, capcut/ccrender, fbprivate | session cookie per user kompleks | port khusus per layanan bila diputuskan |
+| chatgpt, capcut/ccrender, fbprivate | session cookie per user kompleks | port khusus per layanan bila diputuskan (busuu/duolingo sudah masuk v0.9.0) |
 | 13 alias AI text-gen | butuh API key owner | set `AI_GATEWAY_KEY` (+URL/model) di env panel |
 | antiporn enforcement | API key NSFW | set key layanan |
 | antidelete penuh, cmdstic trigger, autosticker gambar tanpa caption | host belum dispatch pesan tanpa teks ke hook | perubahan dispatch index.js |
@@ -184,3 +184,45 @@ sticker animasi waveform diterima WA.
 
 Sisa plan: fondasi session terenkripsi + Busuu → Duolingo, AM render
 GitHub CI, CapCut, ChatGPT + sisa kecil.
+
+## v0.9.0 — session terenkripsi + Busuu + Duolingo (2026-12-28)
+
+Tahap 2 plan fitur sisa. **444 command** (441 + busuu, duolingo, duo),
+158 file plugin lazy. Fondasi `lib/data/session.js`: session cookie
+per-user AES-256-GCM + HKDF dari `sessionSecret` (env `SESSION_SECRET`
+/ config.json, min. 32 karakter; kosong = fitur login menolak jujur,
+bot tetap jalan), AAD service+userId, simpan di kv SQLite lokal
+(sengaja tidak dimirror ke Mongo), tanpa fallback plaintext, ganti
+secret = login ulang. `ctx.sessions` + `lib/core/learn-shared.js`
+(limit charge/refund, guard chat pribadi, satu sesi belajar aktif per
+user+service, timeout malas).
+
+`.busuu` (explore): login cookie pribadi, dashboard/kursus/progress
+interaktif, learn soal satu-satu tombol/list/ketik, jawaban dinilai +
+disubmit ke Busuu (progress naik), media soal (audio VN terpisah,
+gambar header card, video transcode H.264 ≤720p antrean ffmpeg),
+logout. Host-lock `api.busuu.com`, cap 4 MiB.
+
+`.duolingo`/`.duo` (tools), bentuk terbaru roccky_bot `9f7e908`:
+login cookie atau email/username+password pribadi (password tidak
+disimpan), dashboard 15 field, kursus belajar (akun tidak diubah),
+learn/auto default lesson path aktif `pathSectioned`
+(LESSON/LEVEL_REVIEW/LEXEME_PRACTICE/UNIT_REVIEW; story/chest/dll
+jujur ke app; GLOBAL_PRACTICE hanya latihan eksplisit), submit
+marking/pathLevelSpecifics atau sesi utuh `heartsLeft:0`
+`enableBonusPoints:false`, XP dari `xpGain` + verifikasi ulang node/
+totalXp, match/extendedMatch/characterMatch, auto payload→AI gateway
+(`AI_GATEWAY_KEY`), delay 3–7 dtk, listening tanpa transkrip di-skip,
+cancel sebelum submit, leaderboard/stories jujur + refund. Cap
+request path 16 MiB bounded (bug "respons terlalu besar"), lain
+2 MiB; host-lock duolingo.com (+ android Bearer-only).
+
+Verifikasi offline mock (tanpa login/submit asli): session 6 tes,
+busuu 17, duolingo 23, fixture lama 24, dry-run dispatch nyata
+(status/help/login-grup ditolak tanpa echo rahasia). Belum
+terverifikasi live: penerimaan cookie/login password dari IP panel,
+payload terkini kedua layanan, render tombol/list di HP, JWT header
+login password Duolingo (transport lite hanya menangkap body/jar —
+gagal = jujur diarahkan login cookie).
+
+Sisa plan: AM render GitHub CI, CapCut, ChatGPT + sisa kecil.

@@ -60,6 +60,10 @@ Environment variable (Startup → Environment, atau `config.json`):
 | `CITY` | tidak | Kota default `.cuaca`/`.sholat`, default `Pontianak` |
 | `MONGODB_URI` | tidak | URI MongoDB Atlas; kosong = SQLite lokal murni. Rahasia — jangan dibagikan/di-commit |
 | `MONGODB_DB` | tidak | Nama database, default `roccky_lite` |
+| `SESSION_SECRET` | untuk `.busuu`/`.duolingo` | String acak min. 32 karakter, kunci enkripsi session cookie per-user (AES-256-GCM). Kosong = fitur login menolak jujur, bot tetap jalan. Rahasia — jangan dibagikan/di-commit/di-chat; menggantinya membuat semua session lama tidak terbaca (user login ulang). Alternatif: `sessionSecret` di `config.json` |
+| `AI_GATEWAY_KEY` | untuk `.ai`/`.duolingo auto` | API key gateway OpenAI-compatible. Rahasia — jangan dibagikan/di-commit/di-chat |
+| `AI_GATEWAY_URL` | tidak | Base URL gateway, default `https://api.openai.com/v1` |
+| `AI_GATEWAY_MODEL` | tidak | Nama model, default `gpt-4o-mini` |
 
 Tentang `--smol`: terverifikasi lokal bahwa
 `MAIN_FILE="--smol index.js"` menghasilkan perintah shell

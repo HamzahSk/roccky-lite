@@ -1,6 +1,6 @@
-# Arsitektur roccky-lite (v0.7.0)
+# Arsitektur roccky-lite (v0.9.0)
 
-Bot WhatsApp ringan (Bun + zapo-js): 386 command, plugin lazy per file,
+Bot WhatsApp ringan (Bun + zapo-js): 444 command, plugin lazy per file,
 media spool disk, database MongoDB + mirror SQLite. Dokumen ini peta
 struktur + aturan dependensi + cara menambah fitur tanpa merusak kerapian.
 
@@ -18,13 +18,14 @@ roccky-lite/
 │   │   ├── errors.js         pesan error ramah ke user
 │   │   ├── format.js         format durasi/bytes/angka (ctx.fmt)
 │   │   └── *-shared.js       helper bersama per grup plugin (user/maker/tools/ai/
-│   │                         group-moderation/manage) — di-import lazy oleh plugin
+│   │                         group-moderation/manage/learn) — di-import lazy oleh plugin
 │   ├── net/
 │   │   ├── transport.js      fetch aman: UA browser, cookie jar, cap, SSRF, spool
 │   │   ├── apis.js           provider publik + circuit breaker + sendApiMedia
 │   │   └── scrapers/         download/{index,social,youtube}.js, explore.js,
-│   │                         maker.js, tools.js, ai.js
-│   ├── data/                 db.js (Mongo primer + SQLite mirror), state.js (kv)
+│   │                         maker.js, tools.js, ai.js, busuu.js, duolingo.js
+│   ├── data/                 db.js (Mongo primer + SQLite mirror), state.js (kv),
+│   │                         session.js (cookie per-user AES-256-GCM, ctx.sessions)
 │   ├── media/                interactive.js (button/list/card/album),
 │   │                         audio.js (sniff + VN Opus), ffmpeg.js (binary statis +
 │   │                         antrean konversi 1 job), ffmpeg-command.js
@@ -54,7 +55,7 @@ roccky-lite/
 └── config.example.json       contoh config (menuImage bisa URL/path/kosong)
 ```
 
-151 file plugin; startup memuat 0 file (hanya header `// commands:`
+158 file plugin; startup memuat 0 file (hanya header `// commands:`
 yang di-scan), file di-import saat command/hook pertamanya dipakai.
 
 ## Aturan dependensi (arah panah = boleh import)

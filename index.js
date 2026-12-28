@@ -21,11 +21,12 @@ import { createQueue } from './lib/core/queue.js';
 import { friendlyError } from './lib/core/errors.js';
 import { createState } from './lib/data/state.js';
 import { createDatabase } from './lib/data/db.js';
+import { createSessions } from './lib/data/session.js';
 import { createEvents } from './lib/events/events.js';
 import { createNet } from './lib/net/transport.js';
 import * as ui from './lib/media/interactive.js';
 
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -71,8 +72,14 @@ async function reloadPlugins() {
   return registry.size;
 }
 
+// Session cookie per-user terenkripsi (.busuu/.duolingo); tanpa
+// sessionSecret fitur login menolak jujur, bot tetap jalan. Dry-run
+// memakai secret tes lokal bila owner belum set, agar alur login mock
+// bisa dibuktikan tanpa menyentuh secret asli.
+if (DRY && !config.sessionSecret) config.sessionSecret = 'dry-run-session-secret-0123456789abcdef';
+const sessions = createSessions({ state, secret: config.sessionSecret });
 const { handleMessage, handleGroup } = createDispatch({
-  config, state, db, events, ui, queue, dry: DRY, version: VERSION, home: HOME,
+  config, state, db, sessions, events, ui, queue, dry: DRY, version: VERSION, home: HOME,
   getClient: () => client, getNet: () => net, getRegistry: () => registry,
   reloadPlugins,
 });
@@ -80,7 +87,7 @@ const { handleMessage, handleGroup } = createDispatch({
 if (DRY) {
   const { runDry } = await import('./lib/dev/dry-run.js');
   await runDry({
-    HOME, config, registry, state, db, events, ui,
+    HOME, config, registry, state, db, sessions, events, ui,
     createNet, createDatabase, createEvents, friendlyError, handleMessage, handleGroup,
     setClient: (c) => { client = c; }, setNet: (n) => { net = n; }, startedAt, getRegistry: () => registry,
   });
