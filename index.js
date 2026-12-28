@@ -330,10 +330,10 @@ async function runDry() {
   await run('math', ev('.math'), () => lastText().includes('Berapa'));
   await run('jawab-salah', ev('.jawab -999'), () => lastText().includes('Belum tepat'));
   const quiz = state.get('quiz:628111111111@s.whatsapp.net');
-  await run('jawab-benar', ev(`.jawab ${quiz.answer}`), () => lastText().includes('Benar'));
+  await run('jawab-benar', ev(`.jawab ${quiz?.answer}`), () => lastText().includes('Benar'));
   await run('tebak', ev('.tebak'), () => lastText().includes('Tebak kata'));
   const word = state.get('quiz:628111111111@s.whatsapp.net');
-  await run('jawab-kata', ev(`.jawab ${word.answer}`), () => lastText().includes('Benar'));
+  await run('jawab-kata', ev(`.jawab ${word?.answer}`), () => lastText().includes('Benar'));
 
   await run('antilink-on', ev('.antilink on', { jid: GROUP }), () => lastText().includes('ON'));
   await run('welcome-on', ev('.welcome on', { jid: GROUP }), () => lastText().includes('ON'));

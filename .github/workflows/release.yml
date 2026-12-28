@@ -39,7 +39,7 @@ jobs:
         run: |
           mkdir -p /tmp/clean/plugins
           cp dist/roccky-lite-linux-x64 /tmp/clean/roccky-lite
-          cp plugins/basic.js /tmp/clean/plugins/
+          cp plugins/*.js /tmp/clean/plugins/
           cd /tmp/clean && ./roccky-lite --dry-run && ./roccky-lite --version
       - uses: actions/upload-artifact@v4
         with:
