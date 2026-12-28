@@ -17,7 +17,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { sendApiMedia } from '../lib/apis.js';
 import {
-  generateImage, generateSong, uploadUguu, editNanoBanana,
+  generateImage, generateSong, uploadImageForProvider, editNanoBanana,
   resolveGateway, askGateway, runMindgrasp, isYoutubeUrl,
 } from '../lib/scrapers-lite/ai.js';
 
@@ -431,7 +431,7 @@ export default {
       const [lyrics = '', title = '', tags = 'Acoustic', instrumental = 'no'] =
         arg.split('|').map((s) => s.trim());
       if (!lyrics || !title) {
-        await send(`👉🏻 Contoh: ${prefix}suno [Verse]\\nI watch you from a quiet place\\n[Chorus]\\nBrother, you're my only light | Close to You | Acoustic\nFormat: lirik | judul | tag | instrumental yes/no`);
+        await send(`👉🏻 Contoh: ${prefix}suno [Verse]\\nI watch you from a quiet place\\n[Chorus]\\nBrother, you're my only light | Close to You | Acoustic\nFormat: lirik | judul | tag | instrumental yes/no (digabung jadi prompt Suno)`);
         return;
       }
       const progress = await startProgress(ctx, `🎵 Membuat lagu "${title}" di Suno… (bisa lama)`);
@@ -477,19 +477,22 @@ export default {
         return;
       }
       const progress = await startProgress(ctx, '🍌 Mengedit gambar (nano-banana)…');
+      let uploadNote = '';
       try {
         if (!imageUrl) {
           const ext = mediaExt(media) || 'jpg';
           const data = await downloadMedia(ctx, media, 5 * 1048576);
           if (!data.length) throw new Error('gambar gagal diunduh dari WhatsApp');
           await progress.update('📤 Mengunggah gambar…');
-          imageUrl = await uploadUguu(data,
+          const uploaded = await uploadImageForProvider(data,
             clean(media.node.mimetype).split(';')[0] || 'image/jpeg', ext);
+          imageUrl = uploaded.url;
+          uploadNote = `\n_(gambar diunggah sementara ke ${uploaded.host} untuk diproses)_`;
         }
         await progress.update('🍌 Memproses edit…');
         const result = await editNanoBanana(net, imageUrl, prompt.slice(0, 1000),
           { maxBytes: ctx.config?.mediaMaxBytes });
-        const caption = `🍌 *nano-banana*\n${prompt.slice(0, 300)}`;
+        const caption = `🍌 *nano-banana*\n${prompt.slice(0, 300)}${uploadNote}`;
         if (result.url) {
           await sendApiMedia(ctx, result.url, { type: 'image', caption });
         } else {

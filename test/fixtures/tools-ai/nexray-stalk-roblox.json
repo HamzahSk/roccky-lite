@@ -1,0 +1,38 @@
+{
+ "status": true,
+ "result": {
+  "userId": 156,
+  "basic": {
+   "created": "2006-03-08T17:17:52.9Z",
+   "isBanned": false,
+   "externalAppDisplayName": null,
+   "hasVerifiedBadge": true,
+   "id": 156,
+   "name": "builderman",
+   "displayName": "builderman"
+  },
+  "social": {
+   "friends": {
+    "count": 0
+   },
+   "followers": {
+    "count": 69944447
+   },
+   "following": {
+    "count": 67852195
+   }
+  },
+  "avatar": {
+   "headshot": {
+    "data": [
+     {
+      "targetId": 156,
+      "state": "Completed",
+      "imageUrl": "https://tr.rbxcdn.com/30DAY-AvatarHeadshot-635A2AA0A87D473B6136800B5B86F761-Png/420/420/AvatarHeadshot/Png/noFilter",
+      "version": "TN3"
+     }
+    ]
+   }
+  }
+ }
+}

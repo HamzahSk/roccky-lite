@@ -1,0 +1,19 @@
+{
+ "url": "https://en.wikipedia.org/wiki/Cat",
+ "title": "File:202104 Cat.svg",
+ "total": 47,
+ "images": [
+  {
+   "url": "https://upload.wikimedia.org/wikipedia/commons/4/41/202104_Cat.svg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+   "filename": "202104 Cat",
+   "extension": "svg",
+   "num": 1
+  },
+  {
+   "url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Anatomie_descriptive_et_comparative_du_chat_%281845%29_Pl-I_%28white_background_%26_colourised%29.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+   "filename": "Anatomie descriptive et comparative du chat (1845) Pl-I (white background & colourised)",
+   "extension": "jpg",
+   "num": 1
+  }
+ ]
+}

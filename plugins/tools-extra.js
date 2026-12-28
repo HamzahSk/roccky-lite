@@ -4,17 +4,20 @@
 // Port FETCH roccky_bot plugins/tools/* (tanpa mlstalk rusak & tanpa
 // ffmpeg: sound-effect/tovideo/toaudio/swm tidak diport; toimage bisa
 // lokal via Bun.Image webp->png, tovn hanya audio->VN tanpa transcode).
-// Provider publik sama dengan roccky_bot (nexray/faa/zenzxz via
-// lib/apis.js) + iLoveIMG/ImageTools.org/sfile guest. Gambar reply/
-// caption diunggah sementara ke uguu.se (cadangan catbox.moe) agar
+// Provider publik (diremap live 2026-12-28: zenzxz/deline mati,
+// nexray pindah api.nexray.loc.cc, faa hdvid 404 -> nexray hdvideo,
+// dcstalk tidak ada penggantinya -> providerDown jujur) via
+// lib/apis.js + iLoveIMG/ImageTools.org/sfile guest. Gambar reply/
+// caption diunggah sementara ke catbox.moe (cadangan qu.ax, uguu.se) agar
 // provider bisa mengambilnya; URL gambar diteruskan apa adanya.
 // removewm + stalk + hd-video premium (sama seperti roccky_bot).
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { apiJson, apiMedia, pickText, pickUrl, sendApiMedia } from '../lib/apis.js';
+import { providerDownError } from '../lib/errors.js';
 import {
-  LOCAL_OPS, catbox, decodeMorse, detectType, encodeMorse, extractImages,
+  LOCAL_OPS, UPLOAD_ORDER, decodeMorse, detectType, encodeMorse, extractImages,
   imageToolsCatalog, imageToolsPlatform, iloveimgUpscale,
-  normalizeMultiplier, quax, searchImageTools, sfileUpload, uguu,
+  normalizeMultiplier, searchImageTools, sfileUpload,
   uploadForProvider, youtubeThumbnail,
 } from '../lib/scrapers-lite/tools.js';
 
@@ -89,13 +92,34 @@ const readBytes = (media) => readFileSync(media.path);
 // sementara ke uploader publik (disebut di caption hasil).
 async function providerImageUrl(ctx, media) {
   if (media.via === 'url') return { url: media.url, note: '' };
-  const up = await uploadForProvider(readBytes(media), { mime: media.mimetype });
+  let bytes = readBytes(media);
+  let mime = media.mimetype;
+  // Foto WA besar bikin hasil provider raksasa (removebg live: PNG
+  // 16,9 MB dari foto 4000px) dan lambat; kecilkan JPEG >2 MB ke
+  // maks 1600px sebelum upload. PNG/WebP dibiarkan (alpha utuh).
+  if (bytes.length > 2 * 1048576 && /^image\/jpe?g/i.test(mime || '')) {
+    try {
+      const meta = await new Bun.Image(bytes).metadata();
+      if (meta.width > 1600 || meta.height > 1600) {
+        const scale = 1600 / Math.max(meta.width, meta.height);
+        bytes = Buffer.from(await new Bun.Image(bytes)
+          .resize(Math.round(meta.width * scale), Math.round(meta.height * scale))
+          .jpeg({ quality: 88 }).buffer());
+        mime = 'image/jpeg';
+      }
+    } catch { /* pakai aslinya */ }
+  }
+  const up = await uploadForProvider(bytes, { mime });
   return { url: up.url, note: `\n_(gambar diunggah sementara ke ${up.host} untuk diproses)_` };
 }
 
 // Hasil provider gambar: bisa biner langsung atau JSON berisi URL.
 async function sendProviderImage(ctx, provider, path, params, caption) {
-  const spool = await apiMedia(ctx.net, provider, path, params, { maxBytes: IMG_MAX });
+  // Provider gambar lambat (removebg live 16 dtk) dan hasilnya bisa
+  // besar: timeout 60 dtk, cap ikut config media (default 16 MB).
+  const spool = await apiMedia(ctx.net, provider, path, params, {
+    maxBytes: ctx.config?.mediaMaxBytes || 16 * 1048576, timeoutMs: 60_000,
+  });
   try {
     if (/^image\//i.test(spool.contentType || '')) {
       await ctx.ui.sendMedia(ctx.client, ctx.jid, {
@@ -106,14 +130,16 @@ async function sendProviderImage(ctx, provider, path, params, caption) {
     let data = null;
     try { data = JSON.parse(readFileSync(spool.path, 'utf8')); } catch { /* bukan JSON */ }
     const url = pickUrl(data);
-    if (!url) throw new Error(pickText(data) || 'provider tidak mengembalikan gambar');
+    if (!url) {
+      throw new Error(data?.error || pickText(data) || 'provider tidak mengembalikan gambar');
+    }
     await sendApiMedia(ctx, url, { type: 'image', caption });
   } finally { spool.cleanup(); }
 }
 
 // Sticker dari provider emoji: spool, normalisasi ke webp 512 lokal.
 async function sendProviderSticker(ctx, path, params) {
-  const spool = await apiMedia(ctx.net, 'nexray', path, params, { maxBytes: IMG_MAX });
+  const spool = await apiMedia(ctx.net, 'nexray', path, params, { maxBytes: IMG_MAX, timeoutMs: 30_000 });
   let inputPath = spool.path;
   let extra = null;
   try {
@@ -121,7 +147,11 @@ async function sendProviderSticker(ctx, path, params) {
       let data = null;
       try { data = JSON.parse(readFileSync(spool.path, 'utf8')); } catch { /* bukan JSON */ }
       const url = pickUrl(data);
-      if (!url) throw new Error(pickText(data) || 'provider tidak mengembalikan gambar');
+      if (!url) {
+        // emojimix live 2026-12-28: 500 {status:false,error:"Tenor API
+        // error: 403"} — tampilkan sebab aslinya, jangan mengarang.
+        throw new Error(data?.error || pickText(data) || 'provider tidak mengembalikan gambar');
+      }
       extra = await ctx.net.spool(url, { maxBytes: IMG_MAX });
       inputPath = extra.path;
     }
@@ -152,13 +182,75 @@ const IMAGE_PROVIDER = {
   removebg: ['nexray', 'tools/removebg', '✂️ Background dihapus.'],
   removewm: ['nexray', 'tools/dewatermark', '🧽 Watermark dihapus.'],
 };
+// Remap live 2026-12-28 ke nexray (docs /category/stalker): ff =
+// stalker/freefire?uid=, roblox param username (bukan user). Discord
+// TIDAK ada di nexray -> dcstalk providerDown jujur, tanpa network.
+// Bukti: tt/roblox 200 bentuk asli di fixture; ig 429 & ff 405 dari
+// upstream nexray (endpoint ada, parser toleran + error jujur).
 const STALK = {
-  dcstalk: ['stalker/discord', 'id', '1355400581027729428'],
-  ffstalk: ['stalker/ffstalk', 'id', '16207002'],
+  ffstalk: ['stalker/freefire', 'uid', '16207002'],
   igstalk: ['stalker/instagram', 'username', 'instagram'],
-  robloxstalk: ['stalker/roblox', 'user', 'builderman'],
+  robloxstalk: ['stalker/roblox', 'username', 'builderman'],
   ttstalk: ['stalker/tiktok', 'username', 'khaby.lame'],
 };
+
+// Format hasil stalk nexray -> {title, body, thumb}. Diekspor untuk
+// tes parser offline (fixture bentuk asli di test/fixtures/tools-ai/).
+export function formatStalk(command, r) {
+  let title = '';
+  let lines = [];
+  let thumb = '';
+  if (command === 'ffstalk') {
+    const b = r.basicinfo || r.basicInfo || r;
+    const clan = r.clanbasicinfo || r.clanBasicInfo || {};
+    title = clean(b.nickname || b.name, 60) || 'Free Fire';
+    lines = [`🗒️ *FREE FIRE*`, `Nickname: ${clean(b.nickname || b.name, 60) || '-'}`,
+      `Region: ${clean(b.region, 30) || '-'}`,
+      `Level: ${fmtNum(b.level)} (${fmtNum(b.exp)} EXP)`,
+      `Liked: ${fmtNum(b.liked ?? b.likes)}`];
+    if (clan.clanname) {
+      lines.push('', `👥 *Clan* ${clean(clan.clanname, 60)}`,
+        `Level clan: ${fmtNum(clan.clanlevel)} • Anggota: ${fmtNum(clan.membernum)}/${fmtNum(clan.capacity)}`);
+    }
+  } else if (command === 'igstalk') {
+    const followers = r.followers ?? r.followers_count ?? r.follower_count;
+    const following = r.following ?? r.following_count ?? r.follows_count;
+    const posts = r.posts ?? r.posts_count ?? r.media_count;
+    title = clean(r.name || r.full_name, 60) || `@${clean(r.username, 40)}`;
+    lines = [`🗒️ *INSTAGRAM* @${clean(r.username, 40)}${(r.verified || r.is_verified) ? ' ✅' : ''}`,
+      `Nama: ${clean(r.name || r.full_name, 80) || '-'}`,
+      `Followers: ${fmtNum(followers)} • Following: ${fmtNum(following)} • Posts: ${fmtNum(posts)}`];
+    if (r.bio || r.biography) lines.push('', clean(r.bio || r.biography, 300));
+    thumb = r.profile_pic || r.profile_pic_url || r.avatar || '';
+  } else if (command === 'robloxstalk') {
+    const b = r.basic || {};
+    const s = r.social || {};
+    title = clean(b.displayName || b.name, 60) || 'Roblox';
+    lines = [`🗒️ *ROBLOX*`, `Name: ${clean(b.name, 60) || '-'}`,
+      `Display name: ${clean(b.displayName, 60) || '-'}${b.hasVerifiedBadge ? ' ✅' : ''}`,
+      `Banned: ${b.isBanned ? 'ya' : 'tidak'}`];
+    if (b.created) lines.push(`Dibuat: ${clean(String(b.created).slice(0, 10), 20)}`);
+    lines.push(`Friends: ${fmtNum(s.friends?.count)} • Followers: ${fmtNum(s.followers?.count)} • Following: ${fmtNum(s.following?.count)}`);
+    thumb = r.avatar?.headshot?.data?.[0]?.imageUrl || '';
+  } else { // ttstalk — bentuk asli nexray: name/verified/stats{likes,videos}
+    const s = r.stats || {};
+    const verified = r.verified === true || r.is_verified === true
+      || /^verified$/i.test(String(r.verified || ''));
+    // Upstream pernah memberi raw_likes negatif (live khaby.lame):
+    // tampilkan '-' daripada angka mustahil.
+    const rawLikes = s.raw_likes ?? s.likes ?? s.heart;
+    const likes = Number(rawLikes) >= 0 ? rawLikes : null;
+    const videos = s.raw_videos ?? s.videos ?? s.video;
+    title = clean(r.name || r.nickname, 60) || `@${clean(r.username, 40)}`;
+    lines = [`🗒️ *TIKTOK* @${clean(r.username, 40)}${verified ? ' ✅' : ''}`,
+      `Nama: ${clean(r.name || r.nickname, 80) || '-'}`,
+      `Followers: ${fmtNum(s.raw_followers ?? s.followers)} • Following: ${fmtNum(s.raw_following ?? s.following)}`,
+      `Likes: ${fmtNum(likes)} • Video: ${fmtNum(videos)}`];
+    if (r.bio) lines.push('', clean(String(r.bio).replace(/\\n/g, '\n'), 300));
+    thumb = r.avatar || '';
+  }
+  return { title, body: lines.join('\n'), thumb };
+}
 
 export default {
   commands: [
@@ -230,8 +322,8 @@ export default {
       try {
         const { url } = await providerImageUrl(ctx, media);
         const data = command === 'ocr'
-          ? await apiJson(net, 'nexray', 'tools/ocr', { url })
-          : await apiJson(net, 'faa', 'qr-detect', { url });
+          ? await apiJson(net, 'nexray', 'tools/ocr', { url }, { timeoutMs: 30_000 })
+          : await apiJson(net, 'faa', 'qr-detect', { url }, { timeoutMs: 20_000 });
         const result = command === 'ocr'
           ? (data?.result?.text || pickText(data?.result))
           : (typeof data?.result === 'string' ? data.result : pickText(data));
@@ -259,7 +351,9 @@ export default {
         if (isVideo) {
           if (await premiumGate(ctx, send)) return;
           const { url, note } = await providerImageUrl(ctx, media);
-          const data = await apiJson(net, 'faa', 'hdvid', { url });
+          // faa hdvid 404 live 2026-12-28; pengganti nexray tools/hdvideo.
+          const data = await apiJson(net, 'nexray', 'tools/hdvideo', { url },
+            { timeoutMs: 60_000 });
           const out = data?.result?.download_url || pickUrl(data);
           if (!out) throw new Error('provider HD video tidak mengembalikan hasil');
           await sendApiMedia(ctx, out, { type: 'video', caption: `✅ Video HD.${note}` });
@@ -524,13 +618,14 @@ export default {
       const url = urlIn(arg);
       if (!url) { await send(`Pakai: ${prefix}ssweb https://www.npmjs.com/package/baileys/`); return; }
       try {
-        const data = await apiJson(net, 'zenzxz', 'tools/ssweb', { url });
+        const data = await apiJson(net, 'nexray', 'tools/ssweb', { url },
+          { timeoutMs: 45_000 });
         const out = data?.result?.url || pickUrl(data);
         if (!out || data?.status === false) throw new Error('provider tidak mengembalikan screenshot');
         await sendApiMedia(ctx, out, { type: 'image', caption: `📸 ${url}` });
       } catch (error) {
         if (error.code !== 'API_MEDIA') throw error;
-        await sendProviderImage(ctx, 'zenzxz', 'tools/ssweb', { url }, `📸 ${url}`);
+        await sendProviderImage(ctx, 'nexray', 'tools/ssweb', { url }, `📸 ${url}`);
       }
       return;
     }
@@ -636,66 +731,25 @@ export default {
     }
 
     // --- Stalker publik (premium, data publik ringkas) -------------------------
+    if (command === 'dcstalk') {
+      // zenzxz mati & nexray tidak punya stalker discord (docs live
+      // 2026-12-28): jujur down, jangan pura-pura memproses.
+      await send(providerDownError('dcstalk').message);
+      return;
+    }
     if (STALK[command]) {
       if (await premiumGate(ctx, send)) return;
       const [path, param, example] = STALK[command];
       const value = (args[0] || '').replace(/^@/, '');
       if (!value) { await send(`Pakai: ${prefix}${command} ${example}`); return; }
-      const data = await apiJson(net, 'zenzxz', path, { [param]: value });
+      const data = await apiJson(net, 'nexray', path, { [param]: value },
+        { timeoutMs: 20_000 });
       const r = data?.result;
       if (!r || data?.status === false) {
         await send('❌ Data tidak ditemukan / provider gagal. Coba lagi nanti.');
         return;
       }
-      let title = '';
-      let lines = [];
-      let thumb = '';
-      if (command === 'dcstalk') {
-        title = clean(r.display_name || r.global_name, 60) || 'Discord';
-        lines = [`🗒️ *DISCORD*`, `Global name: ${clean(r.global_name, 60) || '-'}`,
-          `Display name: ${clean(r.display_name, 60) || '-'}`];
-        if (r.banner_color) lines.push(`Banner color: ${clean(r.banner_color, 20)}`);
-        if (r.created) lines.push(`Dibuat: ${clean(r.created, 40)}`);
-        thumb = r.avatar || '';
-      } else if (command === 'ffstalk') {
-        const b = r.basicinfo || {};
-        const clan = r.clanbasicinfo || {};
-        title = clean(b.nickname, 60) || 'Free Fire';
-        lines = [`🗒️ *FREE FIRE*`, `Nickname: ${clean(b.nickname, 60) || '-'}`,
-          `Region: ${clean(b.region, 30) || '-'}`,
-          `Level: ${fmtNum(b.level)} (${fmtNum(b.exp)} EXP)`,
-          `Liked: ${fmtNum(b.liked)}`];
-        if (clan.clanname) {
-          lines.push('', `👥 *Clan* ${clean(clan.clanname, 60)}`,
-            `Level clan: ${fmtNum(clan.clanlevel)} • Anggota: ${fmtNum(clan.membernum)}/${fmtNum(clan.capacity)}`);
-        }
-      } else if (command === 'igstalk') {
-        title = clean(r.name, 60) || `@${clean(r.username, 40)}`;
-        lines = [`🗒️ *INSTAGRAM* @${clean(r.username, 40)}${r.verified ? ' ✅' : ''}`,
-          `Nama: ${clean(r.name, 80) || '-'}`,
-          `Followers: ${fmtNum(r.followers)} • Following: ${fmtNum(r.following)} • Posts: ${fmtNum(r.posts)}`];
-        if (r.bio) lines.push('', clean(r.bio, 300));
-        thumb = r.profile_pic || '';
-      } else if (command === 'robloxstalk') {
-        const b = r.basic || {};
-        const s = r.social || {};
-        title = clean(b.displayName || b.name, 60) || 'Roblox';
-        lines = [`🗒️ *ROBLOX*`, `Name: ${clean(b.name, 60) || '-'}`,
-          `Display name: ${clean(b.displayName, 60) || '-'}${b.hasVerifiedBadge ? ' ✅' : ''}`,
-          `Banned: ${b.isBanned ? 'ya' : 'tidak'}`];
-        if (b.created) lines.push(`Dibuat: ${clean(String(b.created).slice(0, 10), 20)}`);
-        lines.push(`Friends: ${fmtNum(s.friends?.count)} • Followers: ${fmtNum(s.followers?.count)} • Following: ${fmtNum(s.following?.count)}`);
-      } else { // ttstalk
-        const s = r.stats || {};
-        title = clean(r.nickname, 60) || `@${clean(r.username, 40)}`;
-        lines = [`🗒️ *TIKTOK* @${clean(r.username, 40)}${r.is_verified ? ' ✅' : ''}`,
-          `Nickname: ${clean(r.nickname, 80) || '-'}`,
-          `Followers: ${fmtNum(s.followers)} • Following: ${fmtNum(s.following)}`,
-          `Likes: ${fmtNum(s.heart)} • Video: ${fmtNum(s.video)}`];
-        if (r.bio) lines.push('', clean(String(r.bio).replace(/\\n/g, '\n'), 300));
-        thumb = r.avatar || '';
-      }
-      const body = lines.join('\n');
+      const { title, body, thumb } = formatStalk(command, r);
       if (thumb && isHttpUrl(thumb)) {
         await ui.sendCard(client, jid, { title, body, thumbnailUrl: thumb, net });
       } else await send(body);
@@ -731,19 +785,20 @@ export default {
           }
           return;
         }
-        const settled = await Promise.allSettled([
-          catbox(bytes, { mime: media.mimetype, fileName }),
-          uguu(bytes, { mime: media.mimetype, fileName }),
-          quax(bytes, { mime: media.mimetype, fileName }),
-        ]);
-        const urls = settled
-          .filter((s) => s.status === 'fulfilled' && isHttpUrl(s.value))
-          .map((s) => s.value.trim());
-        if (!urls.length) {
-          await send('❌ Upload gagal ke semua host (catbox, uguu, quax). Coba lagi nanti.');
+        // Sekuensial urutan bukti live (catbox > qu.ax > uguu), berhenti
+        // di host pertama yang sukses: file tidak disebar ke 3 host.
+        let uploaded = null;
+        for (const [host, fn] of UPLOAD_ORDER) {
+          try {
+            const url = await fn(bytes, { mime: media.mimetype, fileName });
+            if (isHttpUrl(url)) { uploaded = { host, url: url.trim() }; break; }
+          } catch { /* coba host berikutnya */ }
+        }
+        if (!uploaded) {
+          await send('❌ Upload gagal ke semua host (catbox, qu.ax, uguu). Coba lagi nanti.');
           return;
         }
-        await send(`💾 *TO URL*\n${urls.join('\n')}\n`
+        await send(`💾 *TO URL* (${uploaded.host})\n${uploaded.url}\n`
           + '⚠️ File publik: siapa pun yang punya link ini bisa mengaksesnya.');
       } finally { media.cleanup(); }
       return;

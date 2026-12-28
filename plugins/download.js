@@ -90,7 +90,8 @@ export default {
         const done = await work(progress);
         await progress?.done(done || `✅ ${label} selesai.`);
       } catch (e) {
-        const msg = `❌ ${e.message || 'Download gagal.'}`;
+        if (!e.userError) console.error('[download]', label, e.detail || e.message);
+        const msg = `❌ ${e.userError ? e.message : 'Download gagal diambil dari server ini. Coba lagi beberapa menit lagi ya.'}`;
         if (progress) await progress.done(msg); else await send(msg);
       }
     }
@@ -369,10 +370,9 @@ export default {
       if (command === 'ytmp3' || command === 'ytmp4') {
         const target = input || tokens.find((t) => ytId(t));
         if (!target) return usage('https://youtu.be/jNQXAC9IVRw',
-          `🎵 ${prefix}ytmp3 <url> • 🎬 ${prefix}ytmp4 <url> (kualitas tetap provider ±720p)`);
+          `🎵 ${prefix}ytmp3 <url> • 🎬 ${prefix}ytmp4 <url> (MP4 sampai 720p)`);
         if (opts.includes('list')) {
-          return send('🎥 *Kualitas YouTube lite*\nProvider GET yang tersedia hanya memberi MP3 standar dan MP4 ±720p '
-            + '(pilihan bitrate/resolusi butuh provider POST yang belum didukung ctx.net lite).\n'
+          return send('🎥 *Kualitas YouTube lite*\nMP3 128kbps dan MP4 sampai 720p (tergantung ketersediaan video).\n'
             + `Ketik ${prefix}ytmp3 ${target} atau ${prefix}ytmp4 ${target}`);
         }
         return job(`Mengonversi YouTube ${command === 'ytmp3' ? 'MP3' : 'MP4'}`, async (p) => {
@@ -481,10 +481,8 @@ export default {
       }
       if (command === 'ytformats') {
         return send('📥 *Format YouTube lite*\n'
-          + '🎵 MP3 standar — ' + `${prefix}ytmp3 <url>\n`
-          + '🎬 MP4 ±720p — ' + `${prefix}ytmp4 <url>\n`
-          + 'Pilihan bitrate/resolusi lain (wav/m4a/flac, 1080p–4K) di roccky_bot '
-          + 'memakai provider POST; ctx.net lite saat ini hanya GET, jadi belum tersedia. '
+          + '🎵 MP3 128kbps — ' + `${prefix}ytmp3 <url>\n`
+          + '🎬 MP4 sampai 720p — ' + `${prefix}ytmp4 <url>\n`
           + 'Batas ukuran mengikuti config media bot.');
       }
       if (command === 'ytstatus') {
@@ -495,7 +493,7 @@ export default {
             hub = data?.ok === false ? 'tidak aktif' : 'merespons';
           } catch { /* tetap tidak merespons */ }
           await send(`📥 *Status downloader*\nYTDownloaderHub: ${hub}\n`
-            + 'Jalur lite: y2-mate (GET) untuk MP3/MP4, yt-meta untuk search/playlist.\n'
+            + 'Jalur lite: real-y2mate -> y2-mate -> savefrom untuk MP3/MP4, yt-meta untuk playlist.\n'
             + `Format: ${prefix}ytformats`);
           return '✅ Status terkirim.';
         });

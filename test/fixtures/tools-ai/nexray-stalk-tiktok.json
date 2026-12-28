@@ -1,0 +1,34 @@
+{
+ "status": true,
+ "result": {
+  "id": "127905465618821121",
+  "username": "khaby.lame",
+  "name": "Khabane lame",
+  "title": "Khabane lame on TikTok",
+  "description": "@khaby.lame 162.9m Followers, 82 Following, 2707.5m Likes - Watch awesome short ",
+  "avatar": "https://example.com/avatar.jpg",
+  "bio": "Alhamdulillah 🙏🏿\n\n If u wanna laugh u r in the right place😎",
+  "create_time": 1470866554,
+  "link": "https://www.tiktok.com/@khaby.lame",
+  "verified": "Verified",
+  "region": "en",
+  "private": "No",
+  "seller": "No",
+  "recent_view": 1,
+  "organization": "No",
+  "new_followers": 1,
+  "story": "-",
+  "stats": {
+   "followers": "162.9M",
+   "following": "82",
+   "likes": "-1.587.494.564",
+   "videos": "1.4K",
+   "friend": "77",
+   "raw_followers": 162900000,
+   "raw_following": 82,
+   "raw_likes": -1587494564,
+   "raw_videos": 1362,
+   "raw_friend": 77
+  }
+ }
+}

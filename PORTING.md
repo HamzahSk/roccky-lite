@@ -56,3 +56,49 @@ source Wispbyte otomatis via git.
   tercepat dengan enforcement moderasi terbatas.
 - POST ke provider dibatasi allowlist host tetap di scraper; URL user
   tidak pernah di-POST.
+
+## v0.6.1 — perbaikan provider + transport + menu interaktif (2026-12-28)
+
+Audit live dari workspace (DNS-over-HTTPS + 1 request/endpoint):
+`api.nexray.web.id`, `api.deline.web.id`, `api.zenzxz.my.id`,
+`api.waifu.pics` **NXDOMAIN mati**; nexray pindah ke
+`api.nexray.loc.cc` (path sama, downloader di `downloader/*`).
+Remap terverifikasi live: lirik→LRCLIB, reaction→nekos.best,
+spotify search/download + stalk + ssweb + hdvideo + suno→nexray,
+attp/smeme/qc/brathd/fakedana→nexray maker, kurs→frankfurter.dev,
+translate→gtx (MyMemory cadangan), upload catbox>qu.ax>uguu.
+Tanpa pengganti terverifikasi (jawab jujur providerDown, tetap
+terdaftar): bratgirl, fakeytcomment, fakecall, fakefbcomment,
+fakettcomment, fakettprofile, fakewachannel, fakewagroup, dcstalk;
+endpoint ada tapi upstream error saat audit: msg, wanted,
+colorize, removewm, blurface, emojimix, ocr (429).
+
+Akar masalah request (dibandingkan byte-per-byte vs roccky_bot):
+UA default lite lama `roccky-lite/0.3` dikenali bot-check, tidak ada
+POST/cookie-jar di transport, cap 512 KB + timeout 10 dtk memotong
+respons sah. `lib/net.js` sekarang: UA browser + Accept-Language id,
+`postForm/postJson`, `session()` cookie jar per-alur (termasuk antar
+redirect, tidak lintas origin), spool berheader, redirect 5x dengan
+transisi method fetch-spec; default cap 2 MB / timeout 20 dtk.
+TikWM: request identik roccky_bot/lite/curl semua 200 dari workspace
+— 403 di panel adalah reputasi IP panel, ditutup rantai fallback
+tikwm→no-www→snaptik→savetik→nexray. YouTube: token y2-mate berubah
+bentuk; jalur utama sekarang real-y2mate hub→y2-mate→savefrom→nexray.
+Circuit breaker per provider (gagal transport 3x → skip 5 menit) dan
+error ke user selalu ramah (detail teknis hanya log).
+
+Menu interaktif: `.menu`/`.help` kartu info user (status/limit/level)
++ info bot + tombol All Menu/Profile/Premium + list kategori
+(tap → list command → tap → `.help <command>`); `.allmenu [kategori]`
+tetap teks lengkap; gambar header opsional via config `menuImage`
+atau env `MENU_IMAGE` (kosong = header teks, tanpa URL acak).
+
+Risiko live tersisa: IP panel Wispbyte bisa tetap kena Cloudflare di
+tikwm/FB/IG direct (fallback menutup), origin nexray kadang 502
+sesaat, MediaFire media 403/hang dari workspace, Terabox anonim minta
+captcha, GDrive publik belum ada contoh sukses, suno/nano-banana/
+ssweb/igstalk/ffstalk bentuk sukses belum terverifikasi (upstream
+timeout/429/405), nekolabs HF Space tidur (image-gen providerDown
+jujur sampai bangun), Mindgrasp kuota guest per IP bersama.
+Fixture respons asli tersanitasi: `test/fixtures/` (download 20,
+explore-maker 3, tools-ai 12) + tes parser offline.

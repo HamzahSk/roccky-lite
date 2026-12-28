@@ -423,7 +423,7 @@ export default {
       if (text) { await sendAllmenu(ctx, text); return; }
       const grouped = groupedCommands(ctx);
       const fallback = [...grouped.entries()]
-        .map(([cat, g]) => `• ${cat} (${g.names.size}) — ${prefix}allmenu ${cat}`).join('\n');
+        .map(([cat, g]) => `• ${cat} (${g.names.size}) — ${prefix}menu ${cat}`).join('\n');
       const body = `🤖 *roccky-lite* — ${totalCommands(grouped)} command dalam ${grouped.size} kategori.\nPilih kategori:\n${fallback}\nSemua sekaligus: ${prefix}allmenu`;
       if (ui.sendList) {
         await ui.sendList(client, jid, {
@@ -431,7 +431,7 @@ export default {
           sections: [{
             title: 'Kategori',
             rows: [...grouped.entries()].map(([cat, g]) => ({
-              title: cat, description: `${g.names.size} command`, id: `${prefix}allmenu ${cat}`,
+              title: cat, description: `${g.names.size} command`, id: `${prefix}menu ${cat}`,
             })),
           }],
         });
@@ -449,7 +449,7 @@ export default {
         '',
         '🌐 *THIRD-PARTY SERVICES*',
         'rynn-k — Nekolabs API • elrayyxml — Nexray API • faa — Faa API',
-        'Deline Clarissa — Deline API • ZenzzXD — Zennz API',
+        'LRCLIB • nekos.best • TikWM • Mindgrasp',
         '',
         '🧩 *SOURCE CODE*',
         'roccky-lite: https://github.com/HamzahSk/roccky-lite',

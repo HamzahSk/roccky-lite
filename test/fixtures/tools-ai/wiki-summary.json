@@ -1,0 +1,18 @@
+{
+ "title": "Indonesia",
+ "extract": "Indonesia, dengan nama resmi Republik Indonesia, adalah sebuah negara di Asia Tenggara dan Oseania, yang terletak di antara Samudra Hindia dan Samudra Pasifik. Letak geografis negara ini secara mariti",
+ "content_urls": {
+  "desktop": {
+   "page": "https://id.wikipedia.org/wiki/Indonesia",
+   "revisions": "https://id.wikipedia.org/wiki/Indonesia?action=history",
+   "edit": "https://id.wikipedia.org/wiki/Indonesia?action=edit",
+   "talk": "https://id.wikipedia.org/wiki/Pembicaraan:Indonesia"
+  },
+  "mobile": {
+   "page": "https://id.wikipedia.org/wiki/Indonesia",
+   "revisions": "https://id.wikipedia.org/wiki/Special:History/Indonesia",
+   "edit": "https://id.wikipedia.org/wiki/Indonesia?action=edit",
+   "talk": "https://id.wikipedia.org/wiki/Pembicaraan:Indonesia"
+  }
+ }
+}

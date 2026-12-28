@@ -16,8 +16,9 @@ import { createEvents } from './lib/events.js';
 import { createNet } from './lib/net.js';
 import { createQueue } from './lib/queue.js';
 import * as ui from './lib/interactive.js';
+import { friendlyError } from './lib/errors.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -80,7 +81,7 @@ function baseCtx(event, extra = {}) {
     isOwner: Boolean(config.owner)
       && (numOf(sender) === config.owner || numOf(senderAlt) === config.owner),
     state, db, events, ui, net, config, prefix: config.prefix, registry, dry: DRY,
-    host: { reloadPlugins, queueStats: () => queue.stats() },
+    host: { reloadPlugins, queueStats: () => queue.stats(), version: VERSION },
     ...extra,
   };
 }
@@ -192,7 +193,7 @@ async function handleMessage(event) {
   try { await job; }
   catch (error) {
     console.error(`[lite] .${command} gagal:`, error.message);
-    client.message.send(jid, `❌ ${String(error.message || error).slice(0, 200)}`).catch(() => {});
+    client.message.send(jid, friendlyError(error, `${config.prefix}${command}`)).catch(() => {});
   }
 }
 
@@ -363,8 +364,8 @@ async function runDry() {
     if (u.includes('doc.example')) {
       return new Response(new Uint8Array(1024), { headers: { 'content-type': 'application/pdf', 'content-length': '1024' } });
     }
-    if (u.includes('api.waifu.pics')) return json({ url: 'https://img.example/reaction.png' });
-    if (u.includes('api.deline.web.id/maker/attp')) {
+    if (u.includes('nekos.best')) return json({ results: [{ url: 'https://img.example/reaction.png' }] });
+    if (u.includes('api.nexray.loc.cc/maker/attp')) {
       return new Response(PNG, { headers: { 'content-type': 'image/png', 'content-length': String(PNG.length) } });
     }
     if (u.includes('thumb-huge.example')) { // melewati cap thumbnail 512 KB
@@ -435,8 +436,29 @@ async function runDry() {
   check('lazy: belum ada plugin termuat saat start', registry.loadedCount() === 0);
   await run('ping', ev('.ping'), () => lastText().includes('pong!'));
   check('lazy: hanya basic+hook termuat setelah .ping', registry.loadedCount() >= 1 && registry.loadedCount() < registry.entries.length);
-  await run('help', ev('.help'), () => lastText().includes('.cuaca') && lastText().includes('.antilink') && lastText().includes('.vn'));
-  await run('menu', ev('.menu'), () => Boolean(sent[sent.length - 1].content.interactiveMessage));
+  // Menu interaktif v0.6.1: kartu info user/bot + button + list kategori,
+  // payload tap harus command terdaftar; tap kategori -> list command,
+  // tap command -> help command.
+  const payloadIds = (msgs) => [...JSON.stringify(msgs).matchAll(/\\?"id\\?":\\?"(\.[^"\\]+)\\?"/g)].map((m) => m[1]);
+  const registered = (id) => registry.entries.some((e) => e.commands.includes(id.slice(1).split(' ')[0]));
+  await run('help-menu', ev('.help'), (s) => {
+    const all = JSON.stringify(s);
+    return all.includes('Status:') && all.includes('Limit:') && all.includes('command')
+      && payloadIds(s).includes('.allmenu') && payloadIds(s).includes('.profile')
+      && payloadIds(s).some((id) => id.startsWith('.menu '))
+      && payloadIds(s).every(registered);
+  });
+  await run('menu', ev('.menu'), (s) => s.length === 2
+    && Boolean(s[0].content.interactiveMessage) && Boolean(s[1].content.interactiveMessage));
+  await run('menu-kategori', ev('.menu basic'), (s) => {
+    const ids = payloadIds(s);
+    return ids.includes('.help ping') && ids.every(registered);
+  });
+  await run('menu-tap-kategori', ev('', { message: { listResponseMessage: { singleSelectReply: { selectedRowId: '.menu basic' } } } }),
+    (s) => payloadIds(s).includes('.help menu'));
+  await run('help-command', ev('.help ping'), (s) => JSON.stringify(s).includes('.ping')
+    && payloadIds(s).includes('.menu basic') && payloadIds(s).includes('.menu'));
+  await run('menu-kategori-asing', ev('.menu ngawur'), () => lastText().includes('tidak ada'));
   await run('list', ev('.list'), () => Boolean(sent[sent.length - 1].content.interactiveMessage));
   await run('button-reply', ev('', { message: { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":".ping"}' } } } }),
     () => lastText().includes('pong!'));
@@ -763,6 +785,57 @@ async function runDry() {
       && store.get('users').get('6283@s.whatsapp.net')?.xp === 99);
     await fake.close();
     rmSync(home3, { recursive: true, force: true });
+  }
+
+  // --- v0.6.1: error ramah, circuit breaker, transport cookie jar -----
+  {
+    check('error-ramah-enotfound', !/ENOTFOUND|getaddrinfo/.test(
+      friendlyError(new Error('getaddrinfo ENOTFOUND api.contoh.id'), '.tiktok'))
+      && friendlyError(new Error('getaddrinfo ENOTFOUND x'), '.tiktok').includes('.tiktok'));
+    check('error-ramah-403', !/403|tikwm/.test(
+      friendlyError(new Error('HTTP 403 dari www.tikwm.com'), '.tiktok')));
+    check('error-ramah-timeout', /kelamaan/.test(
+      friendlyError(new Error('The operation timed out'), '.ytmp3')));
+
+    const { apiJson, providerStatus, resetBreaker } = await import('./lib/apis.js');
+    let calls = 0;
+    const deadNet = { fetchBytes: async () => { calls += 1; throw new Error('HTTP 503 dari provider'); } };
+    resetBreaker();
+    for (let i = 0; i < 3; i += 1) await apiJson(deadNet, 'nexray', 'x').catch(() => {});
+    const callsAfter3 = calls;
+    const blocked = await apiJson(deadNet, 'nexray', 'x').catch((e) => e);
+    check('circuit-breaker-buka', providerStatus('nexray').open === true
+      && calls === callsAfter3 && blocked.code === 'PROVIDER_DOWN');
+    resetBreaker();
+    check('circuit-breaker-reset', providerStatus('nexray').open === false);
+
+    // Cookie jar: Set-Cookie langkah 1 diteruskan ke langkah 2 + redirect,
+    // UA browser (bukan bot), POST form encoding benar.
+    const seen = [];
+    const jarFetch = async (url, init) => {
+      seen.push({ url: String(url), headers: init.headers, method: init.method, body: init.body });
+      if (String(url).endsWith('/login')) {
+        return new Response('ok', { headers: { 'set-cookie': 'sess=abc123; Path=/; HttpOnly' } });
+      }
+      if (String(url).endsWith('/redir')) {
+        return new Response(null, { status: 302, headers: { location: '/tujuan', 'set-cookie': 'hop=1; Path=/' } });
+      }
+      return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+    };
+    const jarNet = createNet({ home: HOME, config, fetchImpl: jarFetch });
+    const sess = jarNet.session();
+    await sess.fetchText('https://provider.example/login');
+    await sess.postForm('https://provider.example/api', { url: 'https://x.example/a b', hd: '1' });
+    await sess.fetchJson('https://provider.example/redir');
+    const apiCall = seen.find((s) => s.url.endsWith('/api'));
+    const tujuan = seen.find((s) => s.url.endsWith('/tujuan'));
+    check('transport-cookie-jar', apiCall.headers.cookie === 'sess=abc123'
+      && tujuan.headers.cookie.includes('sess=abc123') && tujuan.headers.cookie.includes('hop=1'));
+    check('transport-ua-browser', /Mozilla\/5\.0/.test(apiCall.headers['user-agent'])
+      && Boolean(apiCall.headers['accept-language']));
+    check('transport-post-form', apiCall.method === 'POST'
+      && apiCall.body === 'url=https%3A%2F%2Fx.example%2Fa+b&hd=1'
+      && apiCall.headers['content-type'].startsWith('application/x-www-form-urlencoded'));
   }
 
   // Antrean: 3 jalan + cap antre; kelebihan ditolak, bukan ditumpuk.

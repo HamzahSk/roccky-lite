@@ -1,0 +1,11 @@
+{
+ "current": {
+  "time": "2026-12-28T10:30",
+  "interval": 900,
+  "temperature_2m": 28.9,
+  "relative_humidity_2m": 82,
+  "weather_code": 51,
+  "wind_speed_10m": 7.4
+ },
+ "timezone": "Asia/Pontianak"
+}

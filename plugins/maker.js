@@ -1,8 +1,10 @@
 // commands: attp, ttp, balogo, brathd, bratanime, bratgirl, brat, carbonify, fakecall, fakedana, fakefbcomment, fakeff, fakeml, fakestory, fakethreads, fakettcomment, fakettprofile, fakewachannel, fakewagroup, fakeytcomment, iqc, msg, qc, kiss, cry, wave, poke, waifu, neko, shinobu, megumin, bully, cuddle, hug, awoo, kicked, pat, smug, bonk, yeet, blush, smile, highfive, handhold, nom, bite, glomp, slap, kill, happy, wink, dance, cringe, smeme, tviral, templateviral, text2qr, wanted, wasted
 // category: maker
 // description: sticker teks/brat/qc, fake profil/komentar, reaksi anime, katalog Template Viral
-// Port FETCH maker roccky_bot: endpoint provider publik persis aslinya
-// (deline/nexray/zenzxz/faa/nekolabs + aqul-brat + waifu.pics), media
+// Port FETCH maker roccky_bot: endpoint provider publik (nexray/faa +
+// aqul-brat + nekos.best; deline/zenzxz/waifu.pics mati 2026-12-28,
+// spec tanpa pengganti ditandai providerDown di lib/scrapers-lite/
+// maker.js dan dijawab jujur di sini), media
 // lewat spool ctx.net (cap + SSRF guard), sticker webp via Bun.Image.
 // Avatar fake/qc: gambar quote/caption bila ada, selain itu foto profil
 // pengirim — di-upload ke uguu.se seperti roccky_bot karena provider
@@ -12,8 +14,9 @@ import { closeSync, openSync, readSync, rmSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { apiUrl, pickText, pickUrl } from '../lib/apis.js';
 import {
-  MAKER_SPECS, REACTIONS, bratUrl, parseTvId, reactionUrl, sniffMedia,
-  tvDetail, tvListing, tvSearch, uploadUguu,
+  MAKER_SPECS, REACTIONS, REACTION_HEADERS, parseReaction,
+  parseTvId, reactionUrl, sniffMedia, tvDetail, tvListing, tvSearch,
+  uploadUguu,
 } from '../lib/scrapers-lite/maker.js';
 
 const COMMANDS = [
@@ -41,8 +44,9 @@ const numOf = (jid) => String(jid || '').split('@')[0].split(':')[0];
 // mengembalikan JSON {result:{download_url}} atau JSON error dengan
 // HTTP 200 — jangan kirim itu sebagai gambar rusak. JSON berisi URL
 // media di-spool sekali lagi (tetap lewat guard ctx.net).
-async function spoolMaker(ctx, url, depth = 0) {
-  const spool = await ctx.net.spool(url, { maxBytes: mediaCap(ctx), timeoutMs: 30_000 });
+async function spoolMaker(ctx, url, depth = 0, maxBytes) {
+  const spool = await ctx.net.spool(url,
+    { maxBytes: maxBytes || mediaCap(ctx), timeoutMs: 30_000 });
   let head; try { head = readHead(spool.path); } catch { head = Buffer.alloc(0); }
   if (sniffMedia(head)) return spool;
   const text = head.toString('utf8').trim();
@@ -50,7 +54,7 @@ async function spoolMaker(ctx, url, depth = 0) {
   try { parsed = JSON.parse(text); } catch { /* bukan JSON */ }
   const inner = parsed ? pickUrl(parsed) : null;
   spool.cleanup();
-  if (inner && depth < 1) return spoolMaker(ctx, inner, depth + 1);
+  if (inner && depth < 1) return spoolMaker(ctx, inner, depth + 1, maxBytes);
   const reason = (parsed && pickText(parsed)) || text.slice(0, 120);
   throw new Error(`provider tidak mengembalikan gambar${reason ? `: ${reason}` : ''}`);
 }
@@ -87,9 +91,25 @@ async function sendSpool(ctx, spool, { sticker = false, caption } = {}) {
   });
 }
 
-async function sendMakerUrl(ctx, url, opts) {
-  const spool = await spoolMaker(ctx, url);
-  try { return await sendSpool(ctx, spool, opts); } finally { spool.cleanup(); }
+async function sendMakerUrl(ctx, url, opts = {}) {
+  // bigImage (fakedana): hasil provider ~15 MB/3935px — spool cap
+  // dinaikkan lalu downscale jpeg lebar maks 1080 agar ringan dikirim.
+  const spool = await spoolMaker(ctx, url, 0, opts.bigImage ? 20 * 1048576 : undefined);
+  try {
+    if (opts.bigImage) {
+      const outPath = ctx.net.tmpPath('.jpg');
+      try {
+        const bytes = await readFile(spool.path);
+        const meta = await new Bun.Image(bytes).metadata();
+        const w = Math.min(meta.width || 1080, 1080);
+        const h = Math.max(1, Math.round((meta.height || w) * w / (meta.width || w)));
+        await new Bun.Image(bytes).resize(w, h).jpeg().write(outPath);
+        return await ctx.ui.sendMedia(ctx.client, ctx.jid,
+          { type: 'image', media: outPath, mimetype: 'image/jpeg', caption: opts.caption });
+      } catch { /* jatuh ke kirim asli di bawah */ } finally { rmSync(outPath, { force: true }); }
+    }
+    return await sendSpool(ctx, spool, opts);
+  } finally { spool.cleanup(); }
 }
 
 // Gambar sumber user: quote/caption (image/sticker) -> download lokal.
@@ -156,6 +176,11 @@ async function avatarUrl(ctx, { needsImage = false, resize = false } = {}) {
 
 async function runSpec(ctx, spec) {
   const { command, text, prefix } = ctx;
+  if (spec.providerDown) {
+    await ctx.client.message.send(ctx.jid,
+      `❌ ${prefix}${command} lagi tidak bisa: ${spec.providerDown}.`);
+    return;
+  }
   const arg = text.trim();
   if (!arg && !spec.noText) {
     await ctx.client.message.send(ctx.jid, `👉🏻 *Contoh*: ${prefix}${command} ${spec.example}`);
@@ -172,10 +197,11 @@ async function runSpec(ctx, spec) {
       { needsImage: spec.needsImage, resize: spec.resize720 });
   }
   const url = resolved.url || apiUrl(resolved.provider, resolved.path, params);
-  await sendMakerUrl(ctx, url, { sticker: spec.sticker });
+  await sendMakerUrl(ctx, url, { sticker: spec.sticker, bigImage: spec.bigImage });
 }
 
-// brathd (premium di roccky_bot): brat -> upload -> nexray remini.
+// brathd (premium di roccky_bot): nexray maker/brathd langsung
+// (dulu brat -> upload -> tools/remini; remini live error 500).
 async function runBratHd(ctx) {
   const { text, prefix } = ctx;
   const arg = text.trim();
@@ -198,17 +224,15 @@ async function runBratHd(ctx) {
       return;
     }
   }
-  const spool = await spoolMaker(ctx, bratUrl(arg));
-  let uploaded;
-  try { uploaded = await uploadUguu(spool.path); } finally { spool.cleanup(); }
-  await sendMakerUrl(ctx, apiUrl('nexray', 'tools/remini', { url: uploaded }), { sticker: true });
+  await sendMakerUrl(ctx, apiUrl('nexray', 'maker/brathd', { text: arg }), { sticker: true });
 }
 
 async function runReaction(ctx) {
   const data = await ctx.net.fetchJson(reactionUrl(ctx.command),
-    { maxBytes: 64 * 1024, timeoutMs: 15_000 });
-  if (!/^https?:\/\//.test(data?.url || '')) throw new Error('waifu.pics tidak mengembalikan gambar');
-  await sendMakerUrl(ctx, data.url, { sticker: true });
+    { headers: REACTION_HEADERS, maxBytes: 64 * 1024, timeoutMs: 15_000 });
+  const url = parseReaction(data);
+  if (!url) throw new Error('nekos.best tidak mengembalikan gambar');
+  await sendMakerUrl(ctx, url, { sticker: true });
   const target = ctx.mentions?.[0] || ctx.quotedSender || '';
   if (target) {
     const me = ctx.senderAlt || ctx.sender;

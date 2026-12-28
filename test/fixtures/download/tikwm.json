@@ -1,0 +1,61 @@
+{
+ "code": 0,
+ "msg": "success",
+ "processed_time": 3.6492,
+ "data": {
+  "id": "7549736991840029966",
+  "region": "US",
+  "title": "#funny #fyp#hahaaha #interesting #funnyvideos #amazing ",
+  "content_desc": [],
+  "cover": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/ocC6AGtj8LWXCIBBIRIGxeeeQNDFApVlHkMnzj~tplv-tiktokx-dmt-logoccm:300:400:tos-useast5-i-0068-tx/oAoeMADSgSAAcEQoGxFfDCgVYGYA3KIlRADoEg.jpeg",
+  "ai_dynamic_cover": "https://p19-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/oU7DtHeIVAjeRnekCQCpjzAIDlQVLVI3GxWBGM~tplv-tiktokx-dmt-logom:tos-useast5-i-0068-tx/oAoeMADSgSAAcEQoGxFfDCgVYGYA3KIlRADoEg.image",
+  "origin_cover": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/ocfeBLpuAezjQGxtg8GHnCIVWZIIjREkAECMgl~tplv-tiktokx-shrink-aq:360:360:q75.webp",
+  "duration": 11,
+  "play": "https://v16m.tiktokcdn-us.com/f2d860a2d54c8627f7eb631b3691648c/6b32305b/video/tos/useast5/tos-useast5-pve-0068-tx/oYeIeeBMzAbjGKIIcVxIAnCkGHjLQ0hlRtpCcu/",
+  "wmplay": "https://v16m.tiktokcdn-us.com/d31c33b2185f2e50859f3bc3e3705770/6b32305b/video/tos/useast5/tos-useast5-ve-0068c004-tx/osDG2STzEB5xqIEvjfRQE74DG0jfgg2SOhAbFo/",
+  "hdplay": "https://v16-notes.tiktokcdn-us.com/e54866cd0caf0d30631a5ff21d20af45/6b32305c/video/tos/useast5/tos-useast5-pve-0068-tx/oYeIeeBMzAbjGKIIcVxIAnCkGHjLQ0hlRtpCcu/",
+  "size": 921829,
+  "wm_size": 946020,
+  "hd_size": 921829,
+  "music": "https://v16-ies-music.tiktokcdn-us.com/c50efac325debf4a8f82d62d805ab2c4/6b3b1686/video/tos/useast5/tos-useast5-v-27dcd7-tx/oA8v4AkGRCNo4eQLIAABeEQFoH1YejFAhTQ5MJ/",
+  "music_info": {
+   "id": "7549737057791314702",
+   "title": "original sound - lmqmqqnefhg",
+   "play": "https://v16-ies-music.tiktokcdn-us.com/c50efac325debf4a8f82d62d805ab2c4/6b3b1686/video/tos/useast5/tos-useast5-v-27dcd7-tx/oA8v4AkGRCNo4eQLIAABeEQFoH1YejFAhTQ5MJ/",
+   "cover": "https://p19-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/df6e9ff24e5e7acb9c3e987c4f12a5fb~tplv-tiktokx-cropcenter-q:1080:1080:q70.jpeg",
+   "author": "小靠传媒",
+   "original": true,
+   "duration": 11,
+   "album": "",
+   "create_time": 1757810149
+  },
+  "play_count": 39333525,
+  "digg_count": 2042783,
+  "comment_count": 20362,
+  "share_count": 1088199,
+  "download_count": 26420,
+  "collect_count": 120748,
+  "create_time": 1757810147,
+  "anchors": null,
+  "anchors_extras": "",
+  "is_ad": false,
+  "commerce_info": {
+   "adv_promotable": false,
+   "auction_ad_invited": false,
+   "branded_content_type": 0,
+   "is_diversion_ad": 0,
+   "organic_log_extra": "{\"req_id\":\"20261228034759EAA8C14B9EF17302CEA7\"}",
+   "with_comment_filter_words": false
+  },
+  "commercial_video_info": "",
+  "item_comment_settings": 0,
+  "mentioned_users": "",
+  "author": {
+   "id": "7544096973843285005",
+   "unique_id": "lmqmqqnefhg",
+   "nickname": "小靠传媒",
+   "avatar": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/df6e9ff24e5e7acb9c3e987c4f12a5fb~tplv-tiktokx-cropcenter-q:300:300:q70.jpeg"
+  },
+  "is_nff_or_nr": false
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "status": true,
+ "author": "@nexray - ElrayyXml",
+ "result": [
+  {
+   "title": "Iyowa - Heat abnormal (feat. Rei Adachi)",
+   "artist": "Iyowa",
+   "duration": "3:60",
+   "thumbnail": "https://i.scdn.co/image/ab67616d0000b273257a7934b19974b41d5af8d1",
+   "popularity": 51,
+   "album": "Heat abnormal (feat. Rei Adachi)",
+   "release_date": "2022-10-22",
+   "url": "https://open.spotify.com/track/68peSN0i1B7SKhGkCWgeGH"
+  },
+  {
+   "title": "25\u6642\u3001\u30ca\u30a4\u30c8\u30b3\u30fc\u30c9\u3067\u3002 - \u71b1\u7570\u5e38 (feat. \u5bb5\u5d0e\u594f&\u671d\u6bd4\u5948\u307e\u3075\u3086&\u6771\u96f2\u7d75\u540d&\u6681\u5c71\u745e\u5e0c&KAITO)",
+   "artist": "25\u6642\u3001\u30ca\u30a4\u30c8\u30b3\u30fc\u30c9\u3067\u3002",
+   "duration": "4:02",
+   "thumbnail": "https://i.scdn.co/image/ab67616d0000b27393c8d07b4489601433b3ccfa",
+   "popularity": 54,
+   "album": "25\u6642\u3001\u30ca\u30a4\u30c8\u30b3\u30fc\u30c9\u3067\u3002 SEKAI ALBUM vol.3",
+   "release_date": "2025-05-14",
+   "url": "https://open.spotify.com/track/0JcNq5uWIRIwVfRXqqluyu"
+  },
+  {
+   "title": "Meatokki - Heat Abnormal",
+   "artist": "Meatokki",
+   "duration": "4:00",
+   "thumbnail": "https://i.scdn.co/image/ab67616d0000b273b458b4b2966cb71d2d96601e",
+   "popularity": 41,
+   "album": "Heat Abnormal",
+   "release_date": "2026-05-01",
+   "url": "https://open.spotify.com/track/45MAjDzs7strVnUwy76xTl"
+  }
+ ],
+ "timestamp": "2026-12-28T03:38:18.832Z",
+ "response_time": "261ms"
+}

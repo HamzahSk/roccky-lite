@@ -1,0 +1,38 @@
+{
+ "sd_resolution": 576,
+ "status": "tunnel",
+ "extract_source": "app_api",
+ "title": "#funny #fyp#hahaaha #interesting #funnyvideos #amazing ",
+ "description": "#funny #fyp#hahaaha #interesting #funnyvideos #amazing ",
+ "statistics": {
+  "play_count": 39333506,
+  "digg_count": 2042785,
+  "comment_count": 20479,
+  "share_count": 1088199
+ },
+ "artist": "小靠传媒",
+ "cover": "https://p16-common-sign.tiktokcdn-eu.com/tos-useast5-p-0068-tx/ocC6AGtj8LWXCIBBIRIGxeeeQNDFApVlHkMnzj~tplv-tiktok-shrink:640:640.jpeg",
+ "dynamic_cover": "https://p16-common-sign.tiktokcdn-eu.com/tos-useast5-p-0068-tx/oUejxjI2VmCTRMkeIlpnGWAQGeAcLHEtzCaRBQ~tplv-tiktokx-dmt-logom:tos-useast5-i-0068-tx/oAoeMADSgSAAcEQoGxFfDCgVYGYA3KIlRADoEg.image",
+ "cover_alternates": [
+  "https://p19-common-sign.tiktokcdn-eu.com/tos-useast5-p-0068-tx/ocC6AGtj8LWXCIBBIRIGxeeeQNDFApVlHkMnzj~tplv-tiktok-shrink:640:640.jpeg",
+  "https://p16-common-sign.tiktokcdn-eu.com/tos-useast5-p-0068-tx/ocfeBLpuAezjQGxtg8GHnCIVWZIIjREkAECMgl~tplv-tiktokx-360p.webp",
+  "https://p19-common-sign.tiktokcdn-eu.com/tos-useast5-p-0068-tx/ocfeBLpuAezjQGxtg8GHnCIVWZIIjREkAECMgl~tplv-tiktokx-360p.webp"
+ ],
+ "duration": 11,
+ "audio": "https://sf19-music.tiktokcdn-eu.com/obj/ies-music-ttp-dup-us/7549737089344998199.mp3",
+ "download_link": {
+  "mp3": "https://f2b.snaptik.fit/tiktok/download",
+  "no_watermark": "https://f2b.snaptik.fit/tiktok/download",
+  "watermark": "https://f2b.snaptik.fit/tiktok/download"
+ },
+ "music_duration": 11,
+ "author": {
+  "nickname": "小靠传媒",
+  "uniqueId": "lmqmqqnefhg",
+  "signature": "[redacted]",
+  "avatar": "https://p16-common-sign.tiktokcdn-eu.com/tos-maliva-avt-0068/df6e9ff24e5e7acb9c3e987c4f12a5fb~tplv-tiktokx-cropcenter:720:720.webp",
+  "avatarThumb": "https://p16-common-sign.tiktokcdn-eu.com/tos-maliva-avt-0068/df6e9ff24e5e7acb9c3e987c4f12a5fb~tplv-tiktokx-cropcenter:100:100.webp",
+  "avatarMedium": "https://p16-common-sign.tiktokcdn-eu.com/tos-maliva-avt-0068/df6e9ff24e5e7acb9c3e987c4f12a5fb~tplv-tiktokx-cropcenter:300:300.webp",
+  "avatarLarger": "https://p16-common-sign.tiktokcdn-eu.com/tos-maliva-avt-0068/df6e9ff24e5e7acb9c3e987c4f12a5fb~tplv-tiktokx-cropcenter:720:720.webp"
+ }
+}

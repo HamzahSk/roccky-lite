@@ -28,9 +28,13 @@ API publik.
 | fun | `.math` `.tebak` `.jawab <jawaban>` |
 | owner | `.stats` `.reload` `.db` (khusus `OWNER_NUMBER`) |
 
-`.help` dibangun dari header plugin tanpa meng-import semuanya.
-`.allmenu` menampilkan semua kategori; `.command` list interaktif per
-kategori. Kategori porting: download, explore, maker, ai, quiz, admin,
+`.menu`/`.help` interaktif: kartu info user (status premium/free, limit,
+level/XP) + info bot (versi, total command, uptime, mode database),
+tombol All Menu/Profile/Premium, list kategori (tap kategori → list
+command → tap command → help command). Gambar header opsional: set
+`menuImage` di config.json atau env `MENU_IMAGE` (URL http/https);
+kosong = header teks. `.allmenu [kategori]` teks lengkap buat copy;
+`.command` list interaktif per kategori. Kategori porting: download, explore, maker, ai, quiz, admin,
 manage, user, tools-extra — detail + yang belum bisa ringan di
 [PORTING.md](PORTING.md).
 

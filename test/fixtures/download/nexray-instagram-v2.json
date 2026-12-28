@@ -1,0 +1,145 @@
+{
+ "status": true,
+ "author": "@nexray - ElrayyXml",
+ "result": {
+  "id": "2500822386639843592",
+  "title": "I don't like brushing my teeth 😺",
+  "taken_at": "03/02/2021 15:35:01",
+  "duration": "38.9 s",
+  "data": [
+   {
+    "type": "video",
+    "thumbnail": "https://scontent-fra5-1.cdninstagram.com/v/t51.71878-15/527311034_1282382496859919_3748850049880349230_n.jpg",
+    "url": "https://scontent-fra9-1.cdninstagram.com/o1/v/t16/f2/m84/AQMqrBkDQpV5pQXUf9RAZex9MdJiAIdL6BdADaW5nxcvnYVpq5u6Pfy81KnXMXRu0KPFwaa70NOT7CB84lNfybYlyU8S4sYq2eU5uXI.mp4"
+   }
+  ],
+  "stats": {
+   "likes": "33K",
+   "comments": "301"
+  },
+  "audio": {
+   "title": "-",
+   "asset_id": "-",
+   "artist": "-",
+   "artist_id": "-"
+  },
+  "author": {
+   "id": "1733371297",
+   "username": "hosico_cat",
+   "fullname": "Hosico Cat",
+   "verified": true
+  },
+  "comment": [
+   {
+    "id": "18192539872109561",
+    "user": "mohammad_eghbali3381",
+    "user_id": "9045501021",
+    "text": "ژوژو هاژمی",
+    "likes": "1",
+    "replies": "0",
+    "taken_at": "01/08/2021 17:15:04"
+   },
+   {
+    "id": "17887306076276986",
+    "user": "juletta_belyakova",
+    "user_id": "310750351",
+    "text": "Какой послушный мальчик❤️",
+    "likes": "1",
+    "replies": "0",
+    "taken_at": "29/07/2021 23:54:59"
+   },
+   {
+    "id": "17945138899511119",
+    "user": "vandomell86",
+    "user_id": "45705632923",
+    "text": "Parabéns ele bem cuidado lindo maravilhoso",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "15/07/2021 05:51:58"
+   },
+   {
+    "id": "17885720186062382",
+    "user": "5iuyv",
+    "user_id": "44113723608",
+    "text": "😂😂😂❤️❤️❤️",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "06/04/2021 02:18:11"
+   },
+   {
+    "id": "17873383508256915",
+    "user": "kitana1122",
+    "user_id": "256887767",
+    "text": "My cat dislikes brushing her teeth also. But it does get done. She had her teeth cleaned at the vet last December. They looked so much better. Her teeth were brown when we adopted her 4 years ago. She is almost 10 years old now, so we have to keep her teeth and gums healthy.",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "25/03/2021 02:43:38"
+   },
+   {
+    "id": "17916520822589780",
+    "user": "shabells_001",
+    "user_id": "7802115403",
+    "text": "Hello...can i know dis breed??",
+    "likes": "1",
+    "replies": "0",
+    "taken_at": "03/03/2021 00:42:26"
+   },
+   {
+    "id": "18203380747026267",
+    "user": "chloe.d_thecat",
+    "user_id": "42911771284",
+    "text": "Aww",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "25/02/2021 02:28:35"
+   },
+   {
+    "id": "17873289062273842",
+    "user": "chloe.d_thecat",
+    "user_id": "42911771284",
+    "text": "😂😂",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "25/02/2021 02:28:19"
+   },
+   {
+    "id": "17896608655811769",
+    "user": "bougatsita",
+    "user_id": "183195401",
+    "text": "@maybmab",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "17/02/2021 16:33:04"
+   },
+   {
+    "id": "17900909392765978",
+    "user": "riskasaura.inong",
+    "user_id": "1447875550",
+    "text": "Nih ig dia @ridhanyfaulika",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "14/02/2021 23:02:38"
+   },
+   {
+    "id": "17879904551121976",
+    "user": "yusra_.afiqah",
+    "user_id": "7166872537",
+    "text": "@nik.najwa.r",
+    "likes": "1",
+    "replies": "0",
+    "taken_at": "14/02/2021 21:19:42"
+   },
+   {
+    "id": "17902975660738170",
+    "user": "catherine_cassino_collins",
+    "user_id": "8266740549",
+    "text": "Hooman will rue da day....Yes, rue da day.....🌏",
+    "likes": "0",
+    "replies": "0",
+    "taken_at": "14/02/2021 09:21:27"
+   }
+  ]
+ },
+ "timestamp": "2026-12-28T03:48:58.800Z",
+ "response_time": "1761ms"
+}

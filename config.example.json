@@ -6,5 +6,6 @@
   "concurrency": 3,
   "queueCap": 12,
   "mongoUri": "",
-  "mongoDb": "roccky_lite"
+  "mongoDb": "roccky_lite",
+  "menuImage": ""
 }
