@@ -32,8 +32,8 @@ source Wispbyte otomatis via git.
 
 | Fitur | Alasan | Jalur offload |
 |---|---|---|
-| amrender, jjam | render Alight Motion GitHub CI + token | tetap di roccky_bot / CI terpisah |
-| chatgpt, fbprivate | session cookie per user kompleks | port khusus per layanan bila diputuskan (busuu/duolingo v0.9.0, capcut v0.11.0) |
+| amrender, jjam | terport v0.10.0 (GitHub CI + token) | — |
+| fbprivate | source HTML login user + fallback pihak ketiga | skip (lihat sisa akhir v0.12.0); chatgpt terport v0.12.0 |
 | 13 alias AI text-gen | butuh API key owner | set `AI_GATEWAY_KEY` (+URL/model) di env panel |
 | antiporn enforcement | API key NSFW | set key layanan |
 | antidelete penuh, cmdstic trigger, autosticker gambar tanpa caption | host belum dispatch pesan tanpa teks ke hook | perubahan dispatch index.js |
@@ -305,3 +305,55 @@ bisa berubah lagi, domain temp-mail bisa diblokir CapCut, IP panel
 bisa kena captcha/429, tombol/progress/MP4 di HP.
 
 Sisa plan: ChatGPT + sisa kecil.
+
+## v0.12.0 — ChatGPT + sisa kecil, plan selesai (2026-12-28)
+
+Tahap 5 (terakhir plan): `.chatgpt`/`.gpt` adaptasi scraper v2
+roccky_bot. Login cookie per-user chat pribadi saja (cookie string /
+JSON Cookie-Editor / file Netscape, domain asing + kedaluwarsa
+dibuang, diverifikasi sebelum simpan), session terenkripsi fondasi
+v0.9.0, konteks percakapan nyambung per user (auto-reset 6 jam
+idle, rotasi Set-Cookie disimpan), chat/gambar/edit (quote
+gambar/file = lampiran), model list interaktif, reset/akun/logout,
+mode chatbot per chat (grup mention/quote bot). Limit 1/chat
+refund penuh gagal, satu permintaan aktif per user. Host-lock
+chatgpt.com (+ host blob/CDN OpenAI untuk file), cap bounded
+JSON 2 MiB / SSE 4 MiB / file 16 MiB. Error jujur terpisah:
+401 cookie kedaluwarsa = sesi dihapus; 403 Cloudflare/WAF = sesi
+tidak dihapus; 429 rate limit. Cookie tidak pernah di-log/diecho.
+
+Sisa kecil yang masuk: `setpp/setname/setbio` owner via
+`client.profile` zapo (setProfilePicture/setPushName/setStatus),
+`setcover` owner = cover menu lokal (`.auth/cover.jpg`, prioritas
+di atas config menuImage, `off` mematikan), `statistic` owner
+(angka nyata lite, tanpa counter karangan), alias `left` =
+toggle goodbye (bukan leaveGroup), `chatbot on/off` opt-in per
+chat default OFF (grup admin/owner, private owner; premium/owner
+saja, gateway wajib, cooldown + in-flight bounded, limit
+1/jawaban refund gagal).
+
+Total akhir **458 command**, plugin lazy per file, nol dependensi
+baru. Verifikasi offline mock: check 217/217, tes chatgpt +
+small-items baru, dry-run registry 458. Belum terverifikasi live:
+login/chat ChatGPT asli dari IP panel (Cloudflare bisa memblokir),
+setpp/setname/setbio di WhatsApp asli, cover tampil di menu HP,
+chatbot grup nyata. Restart bot di tengah chat ChatGPT =
+permintaan hilang, limit tidak terefund (tanpa job-recovery).
+
+### Sisa akhir: sengaja skip + alasan
+
+| Fitur | Alasan skip |
+|---|---|
+| OWNER-BAHAYA 46 (backup/restore/updatesc/setconfig/restart/plugin mgmt/eval/shell) | berbahaya/tidak perlu di lite; kelola via panel/git |
+| mlstalk | guest Moonton ditolak 3600 (rusak live); riset emulator dibatalkan user |
+| fakexnxx / adult | konten dewasa, sengaja skip |
+| .daftar form native | aiRich mini-app terbukti tidak connect; form native belum render; form teks lite tetap jalan |
+| slowmode, typingpresence | enforcement delay/presence per pesan di jalur dispatch, bertentangan tujuan no-delay |
+| +prefix/-prefix | multi-prefix mengubah parsing dispatch + konsistensi tombol; prefix via env/config panel |
+| fbprivate | source HTML halaman FB login user (data akun) + fallback pihak ketiga; parser tak terverifikasi |
+| autodownload | hook unduh semua link: berat panel + unduhan tak diminta eksplisit; command downloader sudah menutup |
+| menumusic | pesan audio kedua tiap menu, merusak menu satu pesan yang dikonfirmasi user |
+| 13 alias AI text-gen, antiporn | bukan skip kode: aktif bila owner set `AI_GATEWAY_KEY` / key NSFW |
+| antidelete penuh, cmdstic, autosticker tanpa caption | host belum dispatch pesan tanpa teks ke hook |
+| loker login/filter pendidikan | session cookie; mode tamu sudah jalan |
+| YouTube bitrate/resolusi selain MP3/±720p | provider POST convert belum diport |

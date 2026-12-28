@@ -1,6 +1,6 @@
-# Arsitektur roccky-lite (v0.11.0)
+# Arsitektur roccky-lite (v0.12.0)
 
-Bot WhatsApp ringan (Bun + zapo-js): 449 command, plugin lazy per file,
+Bot WhatsApp ringan (Bun + zapo-js): 458 command, plugin lazy per file,
 media spool disk, database MongoDB + mirror SQLite. Dokumen ini peta
 struktur + aturan dependensi + cara menambah fitur tanpa merusak kerapian.
 
@@ -26,6 +26,7 @@ roccky-lite/
 │   │                         maker.js, tools.js, ai.js, busuu.js, duolingo.js,
 │   │                         amrender.js (klien GitHub Actions render AM),
 │   │                         capcut.js (cloud render + allowlist host),
+│   │                         chatgpt.js (cookie per-user, host-lock chatgpt.com),
 │   │                         gptmail.js (temp mail OTP)
 │   ├── data/                 db.js (Mongo primer + SQLite mirror), state.js (kv),
 │   │                         session.js (cookie per-user AES-256-GCM, ctx.sessions),

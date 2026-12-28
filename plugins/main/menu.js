@@ -29,7 +29,7 @@ async function sendMenu(ctx) {
   ].join('\n');
   // SATU pesan: header thumbnail + info + tombol Profile/Premium +
   // list (All Menu baris pertama section Cepat, lalu kategori).
-  const img = ctx.config.menuImage || '';
+  const img = (ctx.state?.get('cover:local', false) && ctx.host?.home ? `${ctx.host.home}/.auth/cover.jpg` : ctx.config.menuImage) || '';
   try {
     await ui.sendCard(client, jid, {
       title: '🤖 roccky-lite', body, footer: 'Bun + zapo-js • sangat ringan',
