@@ -1,0 +1,128 @@
+# WISPBYTE.md — roccky-lite di server ROCCKY (mode source)
+
+Panduan deploy roccky-lite ke server Wispbyte **ROCCKY** hasil inspeksi
+read-only 2026-12-28: free plan, node FREE-EU-RO-29, **RAM 562 MB, CPU
+35%, disk 1 GB**, egg Bun (`ghcr.io/parkervcp/yolks:bun_latest`), 1 port
+allocation, database/backup Premium-only, aturan login panel tiap
+2 minggu untuk free plan.
+
+Di server ini mode **source** yang direkomendasikan (bukan binary):
+startup Wispbyte memang menjalankan `git pull` + `bun install` +
+`bun run index.js` tiap start, jadi update cukup push ke GitHub lalu
+restart. Disk terpakai ±15 MB (source ±100 KB + `node_modules` 15 MB)
+dari 1 GB — jauh lebih hemat dari binary 109 MB, dan tidak perlu upload
+file besar lewat file manager.
+
+## ⚠️ Bereskan dulu sebelum start pertama
+
+Saat dicek, isi server **tidak sama** dengan repo `HamzahSk/roccky-lite`
+main: `lib/` di server berisi `config.js, connection.js, db.js,
+plugin-loader.js, utils.js` (repo: `home.js, plugins.js, state.js,
+interactive.js, net.js, queue.js, check.js`), `package.json` server
+hanya punya script `start/dev`, ada `.wispbyte/deploy.sh` sekali-jalan
+yang menunggu start berikutnya, dan halaman GitHub deploy Wispbyte
+menyetel langkah `npm install` + `npm run build` — itu **salah** untuk
+repo ini (Bun, tidak ada script build yang perlu jalan di panel).
+
+Urutan aman:
+
+1. **Perbaiki langkah GitHub deploy** di Wispbyte jadi:
+   install = `bun install --production`, build = *(kosong / tidak ada)*.
+   Jangan `npm install`, jangan `npm run build`.
+2. **Hapus/abaikan `.wispbyte/deploy.sh`** yang pending bila isinya
+   menimpa file dari versi lama — script itu menghapus dirinya setelah
+   jalan sekali, jadi sekali start dengan isi lama = file repo tertimpa.
+3. **Samakan isi server dengan repo**: cara terbersih, kosongkan folder
+   server (server masih kosong: belum ada `node_modules`, lockfile,
+   session, atau `.env`) lalu biarkan GitHub deploy / `git pull`
+   mengambil repo apa adanya. Jangan campur file `lib/` versi server
+   dengan versi repo.
+4. Baru set variabel + env di bawah, lalu start dan pairing.
+
+## Setting panel
+
+Variabel startup egg Bun:
+
+| Variabel | Nilai | Catatan |
+|---|---|---|
+| `MAIN_FILE` | `index.js` | Default aman. Opsi hemat: `--smol index.js` (lihat bawah). |
+| `AUTO_UPDATE` | `1` | `git pull` tiap start = update bot cukup restart. |
+| `BUN_PACKAGES` | *(kosong)* | Dependensi sudah di `package.json` + `bun.lock`. |
+| `RMBUN_PACKAGES` | *(kosong)* | — |
+
+Environment variable (Startup → Environment, atau `config.json`):
+
+| Env | Wajib | Isi |
+|---|---|---|
+| `BOT_PHONE` | ya, untuk pairing | Nomor bot cadangan, format `628xxx` |
+| `OWNER_NUMBER` | disarankan | Nomor owner untuk `.stats`/`.reload`; kosong = command owner mati |
+| `PREFIX` | tidak | Default `.` |
+| `CITY` | tidak | Kota default `.cuaca`/`.sholat`, default `Pontianak` |
+
+Tentang `--smol`: terverifikasi lokal bahwa
+`MAIN_FILE="--smol index.js"` menghasilkan perintah shell
+`bun run --smol index.js` dan jalan normal (word-splitting variabel).
+Tapi RSS dry-run terukur **sama** dengan/tanpa `--smol` (46–47 MB),
+jadi manfaatnya belum terbukti di beban ini — dan belum diketahui
+apakah validasi variabel Wispbyte menerima spasi di `MAIN_FILE`.
+Rekomendasi: mulai dari `index.js` polos; coba `--smol index.js`
+hanya bila panel menerimanya dan bandingkan RSS lewat `.ping`/`.stats`.
+
+## Yang terjadi tiap start
+
+1. Hook `.wispbyte/deploy.sh` bila ada (sekali jalan, lalu menghapus diri).
+2. `git pull` bila `AUTO_UPDATE=1`.
+3. `bun install {{BUN_PACKAGES}}` bila diisi (kosongkan), lalu
+   `bun install` karena ada `package.json`. Dengan `bun.lock`
+   ter-commit, install deterministik: terukur lokal 88 ms dari cache
+   hangat dan ±0,25 dtk install bersih (2 paket, 15 MB); di CPU 35%
+   + jaringan panel tentu lebih lama, tapi tetap hitungan detik.
+   Pesan `Blocked 1 postinstall` itu normal: script cek versi Node
+   milik zapo-js, tidak dibutuhkan di Bun.
+4. `bun run {{MAIN_FILE}}` → bot jalan, plugin di-scan kepalanya saja
+   (lazy), zapo-js di-import, koneksi WhatsApp dibuka.
+
+## Pairing
+
+1. Pastikan `BOT_PHONE` terisi nomor cadangan, lalu Start server.
+2. Console menampilkan `Pairing code: XXXX-XXXX`.
+3. Di HP nomor bot: WhatsApp → Perangkat tertaut → Tautkan dengan
+   nomor telepon → masukkan kode.
+4. Session tersimpan di `.auth/session.sqlite` — restart berikutnya
+   langsung terhubung tanpa pairing ulang. **Jangan hapus `.auth/`**
+   kecuali mau pairing ulang. `config.json` dan `.auth/` tidak ikut
+   git, jadi `git pull` tidak menimpanya.
+
+## Update
+
+Push ke GitHub → restart server di panel. `AUTO_UPDATE=1` menarik kode
+baru, `bun install` menyelaraskan dependensi, session/plugin state
+tetap. Ubah file di `plugins/` langsung di panel juga bisa — hot-reload
+tanpa restart (tapi perubahan itu tertimpa `git pull` berikutnya bila
+file yang sama berubah di repo).
+
+## Budget di server ini
+
+| | Budget | Terukur lokal (2026-12-28) |
+|---|---|---|
+| RAM idle terhubung | < 80 MB (±14% dari 562 MB) | belum terukur live; dry-run semua fitur RSS 46–47 MB, import zapo-js saja ±96 MB sesaat sebelum GC* |
+| RAM puncak media | < 200 MB | media spool ke disk, cap 16 MB/file |
+| Disk | source+deps ±15 MB dari 1 GB | `node_modules` 15 MB, source ±100 KB |
+| Startup | — | scan plugin ±42 ms; dry-run total ±70 ms (1 CPU taskset ±54 ms) |
+| Command paralel | 3, antre maks 12 | kelebihan ditolak dengan balasan sibuk |
+
+\* Angka import zapo-js diukur di proses telanjang tanpa `--smol`/GC;
+RSS idle terhubung asli adalah kriteria spike yang harus dibuktikan di
+panel lewat `.ping`/`.stats` setelah pairing. Bila idle ternyata
+> 80 MB, langkah berikutnya: ukur dengan `MAIN_FILE="--smol index.js"`,
+lalu pertimbangkan mode binary (dry-run binary RSS 57 MB).
+
+## Catatan free plan
+
+- **Login panel tiap 2 minggu** agar server free tidak dihapus.
+- **AI pass** hanya untuk MCP Wispbyte (mengelola server dari AI),
+  bukan untuk bot berjalan. Bot tetap jalan tanpa AI pass; pass hanya
+  dibutuhkan saat Riko mengakses server lewat MCP.
+- Database/backup panel Premium-only — tidak masalah: session+state
+  SQLite file biasa di `.auth/`, backup = download folder itu manual.
+- 1 port allocation tidak dipakai bot (koneksi WhatsApp keluar saja).

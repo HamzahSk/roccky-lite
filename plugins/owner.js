@@ -1,0 +1,31 @@
+// commands: stats, reload
+// category: owner
+// description: statistik proses & reload plugin (owner saja)
+// Tanpa eval/shell: owner hanya bisa lihat statistik dan reload plugin.
+export default {
+  commands: ['stats', 'reload'],
+  category: 'owner',
+  async run(ctx) {
+    const { client, jid, command } = ctx;
+    if (!ctx.isOwner) {
+      await client.message.send(jid, ctx.config.owner
+        ? 'Command ini khusus owner.'
+        : 'Owner belum diset (env OWNER_NUMBER) — command owner mati.');
+      return;
+    }
+    if (command === 'reload') {
+      const count = await ctx.host.reloadPlugins();
+      await client.message.send(jid, `♻️ Plugin di-reload: ${count} command terdaftar.`);
+      return;
+    }
+    const mem = process.memoryUsage();
+    const q = ctx.host.queueStats();
+    await client.message.send(jid, [
+      '📊 *roccky-lite stats*',
+      `RSS ${Math.round(mem.rss / 1048576)} MB • heap ${Math.round(mem.heapUsed / 1048576)} MB`,
+      `Uptime ${Math.floor(process.uptime() / 60)} mnt • Bun ${Bun.version}`,
+      `Command ${ctx.registry.size} • plugin termuat ${ctx.registry.loadedCount()}/${ctx.registry.entries.length} file`,
+      `Antrean: jalan ${q.running}/${q.concurrency} • tunggu ${q.waiting}/${q.cap} • selesai ${q.done} • ditolak ${q.rejected}`,
+    ].join('\n'));
+  },
+};

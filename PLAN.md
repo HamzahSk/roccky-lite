@@ -1,8 +1,11 @@
-# PLAN — roccky-lite: bot WhatsApp paling ringan untuk panel RAM 500 MB
+# PLAN — roccky-lite: bot WhatsApp paling ringan untuk panel kecil
 
-Eksperimen terpisah dari roccky_bot. Tujuan: membuktikan bot WhatsApp yang
-nyaman di panel Pterodactyl **RAM 500 MB** pakai **Bun**, tanpa mengorbankan
-permukaan interaktif (button/list/edit/album).
+Eksperimen terpisah dari roccky_bot. Tujuan: bot WhatsApp yang nyaman dan
+tanpa delay di panel kecil pakai **Bun**, tanpa mengorbankan permukaan
+interaktif (button/list/edit/album). Sejak v0.3.0 target utamanya server
+Wispbyte **ROCCKY** (RAM 562 MB, CPU 35%, disk 1 GB, mode source — lihat
+[WISPBYTE.md](WISPBYTE.md)); mode binary Takashi tetap untuk Pterodactyl
+RAM 500 MB.
 
 ## Keputusan: zapo-js, bukan elaina-baileys
 
@@ -43,8 +46,13 @@ tertutup). MBJS tetap unggul mutlak di ukuran binary.
 
 ## Budget ringan (aturan keras repo ini)
 
-- **RAM idle target < 80 MB** (RSS proses, terhubung WhatsApp, tanpa beban).
-- Panel: **tanpa install**; disk binary ~109 MB + plugin/config/.auth kecil.
+- **RAM idle target < 80 MB** (RSS proses, terhubung WhatsApp, tanpa beban)
+  = ±14% dari 562 MB Wispbyte; puncak media < 200 MB.
+- Disk: mode source ±15 MB (source ±100 KB + node_modules 15 MB) dari
+  1 GB; mode binary ~109 MB + plugin/config/.auth kecil.
+- CPU 35%: dispatch O(1), plugin lazy (import saat pertama dipakai),
+  maks 3 command paralel + antrean 12 (kelebihan ditolak, bukan ditumpuk),
+  hook moderasi hanya untuk pesan grup mirip-link.
 - Hanya 2 dependensi: `zapo-js` + `@zapo-js/store-sqlite` (driver `bun`,
   tanpa better-sqlite3/native addon).
 - **Dilarang**: sharp, ffmpeg, mongodb, undici/axios, cheerio, pino.
@@ -60,7 +68,7 @@ tertutup). MBJS tetap unggul mutlak di ukuran binary.
 ## Angka terukur (2026-12-28, workspace, belum login WhatsApp)
 
 - `zapo-js` + store-sqlite: **15 MB** `node_modules` build-time, 2 paket.
-- Dry-run dari source: RSS **26 MB**, 7 pesan mock.
+- Dry-run dari source v0.2.0: RSS **26 MB**, 7 pesan mock.
 - **Binary compiled linux-x64: 109 MB** (113.387.696 byte), ELF x86-64
   dynamically linked glibc; arm64 juga 109 MB. Gzip binary: ~52 MB.
   Banding Takashi 4,61 MB — Bun runtime memang berat di disk.
@@ -121,3 +129,36 @@ roccky_bot ke sini sebelum spike lulus.
 2. Moderasi grup dasar (antilink, welcome) sebagai plugin.
 3. Jembatan fitur berat: trigger GitHub CI / API luar, progress via edit.
 4. Baru nilai: fitur roccky_bot mana yang layak punya versi lite.
+
+## v0.3.0 — adaptasi Wispbyte + fitur lite lengkap (2026-12-28)
+
+- **Mode source direkomendasikan untuk ROCCKY**: startup Wispbyte
+  (`git pull` AUTO_UPDATE + `bun install` + `bun run index.js`) cocok
+  apa adanya; `bun.lock` ter-commit membuat install deterministik
+  (terukur lokal: 88 ms cache hangat, ±0,25 dtk bersih, 2 paket/15 MB).
+  `MAIN_FILE="--smol index.js"` terverifikasi jalan lokal lewat
+  word-splitting shell, tapi RSS dry-run sama (46–47 MB) — mulai polos.
+- **25 command, 6 file plugin lazy** (basic/group/tools/media/fun/owner):
+  ping/menu/help/button/list/progress/album/poll, antilink+welcome+
+  groupinfo+tagall, cuaca/kurs/translate/wiki/qr/sholat via API publik
+  tanpa key, downloader URL spool, sticker `Bun.Image`, kuis math/tebak,
+  owner stats/reload (tanpa eval/shell). Semua ter-cover dry-run mock
+  (36 pesan, tanpa WA/jaringan): RSS **46–47 MB**, total ±70 ms,
+  1 CPU taskset ±54 ms. Binary v0.3.0 di folder bersih: dry-run sama,
+  RSS **57 MB**, startup scan plugin 3 ms.
+- **No-delay**: saring fromMe/status/newsletter/prefix sebelum kerja apa
+  pun, JSON.parse hanya payload button, antrean semaphore 3/12 dengan
+  fairness per chat + balasan sibuk ter-throttle, SQLite prepared
+  statement + WAL/NORMAL + cache toggle di memori, fetch timeout+cap
+  streaming, media spool disk cap 16 MB, GC paksa hanya bila RSS
+  > 220 MB (cek ter-throttle), history-sync/link-preview/addon-decrypt
+  zapo dimatikan, reconnect backoff sendiri (zapo tidak punya
+  auto-reconnect; logout = berhenti + pairing ulang).
+- API zapo terverifikasi dari types 1.14.0: event `group` action `add`
+  (welcome), `queryGroupMetadata`, send reaction/revoke/poll/media-path,
+  mentions + quote contextInfo, edit via `editKey`, `downloadToFile`
+  dengan `maxBytes`. Render button/list, pairing, RAM idle terhubung,
+  dan durasi `bun install` di CPU 35% **belum terverifikasi live**.
+- Isi server ROCCKY saat dicek **berbeda dari repo main** (lib/ versi
+  lain, `.wispbyte/deploy.sh` pending, langkah deploy npm install/build
+  yang salah) — bereskan sesuai WISPBYTE.md sebelum start pertama.

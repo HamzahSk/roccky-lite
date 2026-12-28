@@ -1,1 +1,8 @@
-{"phone":"628xxxxxxxxxx","prefix":"."}
+{
+  "phone": "628xxxxxxxxxx",
+  "owner": "628xxxxxxxxxx",
+  "prefix": ".",
+  "city": "Pontianak",
+  "concurrency": 3,
+  "queueCap": 12
+}
