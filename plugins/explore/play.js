@@ -11,7 +11,7 @@ export default {
   async run(ctx) {
     const { command, net, prefix } = ctx;
     const h = exploreContext(ctx);
-    const { send, sendUrl, previewButtons, job, arg, usage } = h;
+    const { send, sendUrl, preview, job, arg, usage } = h;
     try {
       if (!arg) return usage(command === 'play' ? 'abnormal heat' : 'mayonaka');
       const asVideo = command === 'playvideo';
@@ -21,10 +21,9 @@ export default {
           throw fail(`Video teratas "${first.title}" berdurasi ${fmtClock(first.duration)} (maks 24 menit). `
             + `Pilih lain: ${prefix}ytsearch ${arg}`);
         }
-        // 1) Kartu tombol + preview link (externalAdReply) SATU pesan,
-        //    dikirim duluan: thumbnail/judul/durasi, body metadata,
-        //    tombol MP3/MP4/Hasil lain. Tanpa daftar link manual.
-        await previewButtons({
+        // 1) Pesan teks metadata + thumbnail preview link (tanpa
+        //    tombol), dikirim duluan selagi audio disiapkan.
+        await preview({
           title: first.title,
           body: [first.author, fmtClock(first.duration) && `⏱️ ${fmtClock(first.duration)}`]
             .filter(Boolean).join(' • '),
@@ -36,13 +35,6 @@ export default {
           ],
           thumbnailUrl: first.thumbnail,
           sourceUrl: first.url,
-          mediaType: asVideo ? 2 : 1,
-          buttons: [
-            { text: '🎵 MP3', id: `${prefix}ytmp3 ${first.url}` },
-            { text: '🎬 MP4', id: `${prefix}ytmp4 ${first.url}` },
-            { text: '🔎 Hasil lain', id: `${prefix}ytsearch ${arg}` },
-          ],
-          fallbackLine: `Tombol tidak tampil? Ketik ${prefix}ytmp3 / ${prefix}ytmp4 + link videonya.`,
         });
         const d = await ytDownload(net, first.url, asVideo ? 'mp4' : 'mp3',
           (stage) => { p?.update(`⏳ YouTube: ${stage}…`); });
