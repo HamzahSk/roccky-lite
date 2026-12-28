@@ -12,7 +12,7 @@ export default {
   async run(ctx) {
     const { client, jid, command, net, ui, prefix } = ctx;
     const h = downloadContext(ctx);
-    const { send, sendUrl, card, preview, buttons, usage, job, input, tokens, opts } = h;
+    const { send, sendUrl, card, previewButtons, usage, job, input, tokens, opts } = h;
     try {
       if (command === 'ytmp3' || command === 'ytmp4') {
         const target = input || tokens.find((t) => ytId(t));
@@ -26,10 +26,11 @@ export default {
           const format = command === 'ytmp3' ? 'mp3' : 'mp4';
           const d = await ytDownload(net, target, format,
             (stage) => { p?.update(`⏳ YouTube: ${stage}…`); });
-          // Preview link dulu (judul/durasi/thumbnail), baru medianya,
-          // lalu tombol format lain tanpa thumbnail — sama seperti .play.
+          // Kartu tombol + preview link SATU pesan dikirim duluan
+          // (thumbnail/judul/durasi, body metadata), baru medianya —
+          // sama seperti .play. Tanpa daftar link manual.
           const fmtLabel = `${format.toUpperCase()}${format === 'mp4' ? ' ±720p' : ' 128kbps'}`;
-          await preview({
+          await previewButtons({
             title: d.title || 'YouTube',
             body: [fmtLabel, fmtClock(d.duration) && `⏱️ ${fmtClock(d.duration)}`]
               .filter(Boolean).join(' • '),
@@ -37,25 +38,22 @@ export default {
               `${format === 'mp3' ? '🎵' : '🎬'} *${trunc(d.title || 'YouTube', 200)}*`,
               `🎞️ ${fmtLabel}`,
               fmtClock(d.duration) && `⏱️ ${fmtClock(d.duration)}`,
-              format === 'mp3' ? '⏳ Mengirim audio…' : '⏳ Mengirim video…',
             ],
             thumbnailUrl: d.thumbnail,
             sourceUrl: `https://www.youtube.com/watch?v=${d.id}`,
             mediaType: format === 'mp4' ? 2 : 1,
+            buttons: [
+              { text: '🎵 MP3', id: `${prefix}ytmp3 ${target}` },
+              { text: '🎬 MP4', id: `${prefix}ytmp4 ${target}` },
+            ],
+            fallbackLine: `Tombol tidak tampil? Ketik ${prefix}ytmp3 / ${prefix}ytmp4 + link videonya.`,
           });
           await sendUrl(d.downloadUrl, {
             type: format === 'mp3' ? 'audio' : 'video',
             caption: trunc(d.title || 'YouTube', 300),
             seconds: d.duration || undefined,
           });
-          await buttons({
-            title: '🎬 YouTube',
-            buttons: [
-              { text: '🎵 MP3', id: `${prefix}ytmp3 ${target}` },
-              { text: '🎬 MP4', id: `${prefix}ytmp4 ${target}` },
-            ],
-          });
-          return '✅ YouTube terkirim.';
+          return '✅ Terkirim.';
         });
       }
       if (command === 'ytinfo') {
