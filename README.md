@@ -1,20 +1,45 @@
 # roccky-lite
 
-Eksperimen bot WhatsApp **paling ringan**: Bun + [zapo-js](https://zapo.to),
-target panel Pterodactyl **RAM 500 MB**. Bukan pengganti roccky_bot —
-ini spike untuk membuktikan seberapa ringan bot interaktif bisa dibuat.
-Budget, perbandingan zapo vs elaina-baileys, panduan panel, dan kriteria
-lulus ada di [PLAN.md](PLAN.md).
+Bot WhatsApp **konsep Takashi** di atas Bun + [zapo-js](https://zapo.to):
+**satu binary ELF, tanpa `node_modules`, tanpa `npm install` di panel**,
+plugin `.js` eksternal hot-reload. Target panel Pterodactyl egg **Bun**,
+RAM 500 MB. Bukan pengganti roccky_bot — spike seberapa ringan bot
+interaktif bisa dibuat. Budget, angka terukur, dan kriteria lulus di
+[PLAN.md](PLAN.md).
 
-## Jalan
+## Jalan di panel (cara utama: binary)
+
+Layout folder server:
+
+```
+roccky-lite          <- binary (download dari Release, chmod +x)
+plugins/basic.js     <- plugin eksternal, tambah/hapus file = tambah/hapus fitur
+config.json          <- {"phone":"628xxxxxxxxxx","prefix":"."}
+.auth/               <- session + state SQLite (dibuat otomatis, jangan dihapus)
+```
+
+1. Download `roccky-lite-linux-x64` dari GitHub Release repo ini
+   (panel ARM: `roccky-lite-linux-arm64`), upload ke folder server,
+   rename jadi `roccky-lite`, `chmod +x roccky-lite`.
+2. Upload folder `plugins/` dan `config.json` (dari `config.example.json`,
+   isi nomor cadangan), atau set env `BOT_PHONE=628xxxxxxxxxx`.
+3. Startup command egg Bun: `./roccky-lite`
+4. Pairing code muncul di console → WhatsApp > Perangkat tertaut >
+   Tautkan dengan nomor telepon.
+5. Update = ganti file binary saja. `plugins/`, `config.json`, `.auth/`
+   tidak disentuh, session tetap.
+
+Tidak ada `bun install` di panel. Binary membawa runtime Bun + zapo-js
+di dalamnya (lihat angka ukuran jujur di PLAN.md).
+
+## Jalan dev (dari source)
 
 ```bash
 bun install --production
-BOT_PHONE=628xxxxxxxxxx bun --smol index.js   # nomor cadangan untuk pairing code
+BOT_PHONE=628xxxxxxxxxx bun --smol index.js
+bun run build        # compile binary linux-x64 ke dist/
+bun run build:arm64  # compile binary linux-arm64 ke dist/
 ```
-
-Pairing code muncul di console. Session tersimpan di `.auth/` (SQLite,
-driver `bun:sqlite`, tanpa native addon) — folder itu jangan dihapus.
 
 ## Command contoh
 
@@ -25,11 +50,12 @@ driver `bun:sqlite`, tanpa native addon) — folder itu jangan dihapus.
 | `.list` | single-select list (raw proto) |
 | `.progress` | satu pesan diedit 0→100% |
 
-Album: helper `sendAlbum` di `lib/interactive.js` (kirim berurutan).
+## Plugin eksternal
 
-## Plugin
-
-Taruh file `.js` di `plugins/`, hot-reload otomatis:
+Taruh file `.js` di `plugins/` di samping binary, hot-reload otomatis
+tanpa restart. Plugin **tanpa import paket npm** (tidak ada
+`node_modules` di panel); helper host lewat `ctx.ui`
+(`quickReplyMessage`, `listMessage`, `sendAlbum`, `sendProgress`):
 
 ```js
 export default {
@@ -40,17 +66,19 @@ export default {
 };
 ```
 
-`ctx`: `{ client, event, jid, sender, command, text, state }`.
-`state` = key-value SQLite kecil (`lib/state.js`).
+`ctx`: `{ client, event, jid, sender, command, text, state, ui }`.
+`state` = key-value SQLite kecil persisten di `.auth/state.sqlite`.
 
 ## Cek tanpa WhatsApp
 
 ```bash
-bun run check   # syntax check semua file
-bun run dry     # dry-run mock: plugin + payload, tanpa koneksi WA
+bun run check              # syntax check semua file
+bun run dry                # dry-run mock dari source
+./roccky-lite --dry-run    # dry-run binary: plugin eksternal + state, tanpa WA
+./roccky-lite --version
 ```
 
 ## Aturan ringan
 
-Hanya 2 dependensi. Tanpa sharp/ffmpeg/mongodb/undici. Fitur berat lewat
-`fetch` ke layanan luar. Detail di [PLAN.md](PLAN.md).
+Hanya 2 dependensi build. Tanpa sharp/ffmpeg/mongodb/undici. Fitur berat
+lewat `fetch` ke layanan luar. Detail di [PLAN.md](PLAN.md).

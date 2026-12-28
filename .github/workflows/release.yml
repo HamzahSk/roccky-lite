@@ -1,0 +1,56 @@
+name: release-binary
+
+# Build binary konsep Takashi: satu ELF per arsitektur, tanpa node_modules
+# di panel. Jalan manual (workflow_dispatch) atau saat tag v* di-push.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependensi build
+        run: bun install --production
+      - name: Syntax check + dry-run
+        run: |
+          bun run check
+          bun index.js --dry-run
+      - name: Compile binary x64 + arm64
+        run: |
+          mkdir -p dist
+          bun build index.js --compile --minify --target=bun-linux-x64 \
+            --outfile dist/roccky-lite-linux-x64
+          bun build index.js --compile --minify --target=bun-linux-arm64 \
+            --outfile dist/roccky-lite-linux-arm64
+          cp -r plugins dist/plugins
+          cp config.example.json dist/
+          cd dist && sha256sum roccky-lite-linux-x64 roccky-lite-linux-arm64 > SHA256SUMS.txt
+          ls -lh
+      - name: Verifikasi binary x64 di folder bersih (tanpa node_modules)
+        run: |
+          mkdir -p /tmp/clean/plugins
+          cp dist/roccky-lite-linux-x64 /tmp/clean/roccky-lite
+          cp plugins/basic.js /tmp/clean/plugins/
+          cd /tmp/clean && ./roccky-lite --dry-run && ./roccky-lite --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roccky-lite-binary
+          path: dist/
+      - name: Publish release (hanya tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/roccky-lite-linux-x64
+            dist/roccky-lite-linux-arm64
+            dist/SHA256SUMS.txt
+            dist/config.example.json

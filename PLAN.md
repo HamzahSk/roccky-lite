@@ -25,10 +25,26 @@ raw `interactiveMessage` (lihat `lib/interactive.js`, bentuknya meniru yang
 terbukti render di elaina) dan album dikirim berurutan. Itu pekerjaan sekali
 tulis, bukan biaya per fitur.
 
+## Konsep Takashi: satu binary, plugin eksternal
+
+Sejak v0.2.0 repo ini mengikuti konsep Takashi: core + zapo-js dicompile
+jadi **satu binary ELF** (`bun build --compile --minify`), di panel tidak
+ada `node_modules` dan tidak ada install. Yang eksternal di samping binary:
+`plugins/*.js` (hot-reload), `config.json`, `.auth/` (session+state SQLite).
+Update = ganti binary; session/plugin/config selamat. Plugin tidak import
+paket npm; helper interaktif dari host lewat `ctx.ui`.
+
+Trade-off jujur vs Takashi/MBJS: binary Bun membawa runtime Bun utuh,
+jadi **109 MB** di disk (gzip ~52 MB) vs Takashi 4,61 MB. `strip` tidak
+mengecilkan berarti, `--bytecode` gagal di top-level await. Yang dikejar
+di sini bukan ukuran disk melainkan: tanpa install di panel, RAM kerja
+kecil, dan core full-source yang bisa dipatch sendiri (binary Takashi
+tertutup). MBJS tetap unggul mutlak di ukuran binary.
+
 ## Budget ringan (aturan keras repo ini)
 
 - **RAM idle target < 80 MB** (RSS proses, terhubung WhatsApp, tanpa beban).
-- **Install target < 50 MB** total (`node_modules` + kode).
+- Panel: **tanpa install**; disk binary ~109 MB + plugin/config/.auth kecil.
 - Hanya 2 dependensi: `zapo-js` + `@zapo-js/store-sqlite` (driver `bun`,
   tanpa better-sqlite3/native addon).
 - **Dilarang**: sharp, ffmpeg, mongodb, undici/axios, cheerio, pino.
@@ -41,30 +57,48 @@ tulis, bukan biaya per fitur.
 - Archive pesan/thread/kontak store dimatikan (`'none'`): hemat RAM + disk.
 - Satu proses, satu sesi. Multi-sesi bukan tujuan repo ini.
 
-## Angka terukur scaffold (2026-12-28, workspace, belum login WhatsApp)
+## Angka terukur (2026-12-28, workspace, belum login WhatsApp)
 
-- Kode scaffold: **36 KB** (tanpa `.git`/`.auth`).
-- `zapo-js` saja: **14 MB** `node_modules`, 1 paket.
-- Bun kosong `bun --smol`: RSS **13 MB**.
-- Dry-run mock (plugin + state + payload button/list/edit, tanpa zapo):
-  RSS **26 MB**, 7 pesan mock, syntax check 6/6 file lolos.
+- `zapo-js` + store-sqlite: **15 MB** `node_modules` build-time, 2 paket.
+- Dry-run dari source: RSS **26 MB**, 7 pesan mock.
+- **Binary compiled linux-x64: 109 MB** (113.387.696 byte), ELF x86-64
+  dynamically linked glibc; arm64 juga 109 MB. Gzip binary: ~52 MB.
+  Banding Takashi 4,61 MB — Bun runtime memang berat di disk.
+- Binary di folder bersih **tanpa node_modules** (binary + plugins/ +
+  config.json saja): plugin eksternal termuat, dry-run 7 pesan mock,
+  **RSS 40 MB**, `--version` startup **0,08 detik**, state SQLite eksternal
+  terbuat di `.auth/`. Plugin baru yang ditaruh di folder langsung
+  terdeteksi saat start (6 command termasuk `halo` uji).
 - RAM idle terhubung WhatsApp **belum terukur** — itu kriteria spike di panel.
 
 ## Panduan panel Pterodactyl (egg Bun, RAM 500 MB)
 
-1. Buat server egg **Bun** (image yolks bun), alokasi RAM 500 MB, disk ≥ 1 GB.
-2. Upload/clone repo ini ke folder server.
-3. Startup command: `bun install --production && bun --smol index.js`
-   (`--smol` = mode hemat memori JSC; valid di Bun 1.4).
-   Bila startup command tidak bisa diubah, pakai `package.json` script
-   `start` yang sudah berisi perintah yang sama dan arahkan egg ke `index.js`.
-4. Env: `BOT_PHONE=628xxxxxxxxxx` (nomor cadangan untuk pairing code),
-   opsional `PREFIX=.`.
-5. Folder `.auth/` harus persisten (session + state SQLite di sana).
-   Jangan hapus saat update; backup sebelum eksperimen berisiko.
-6. Pairing: lihat console panel → kode 8 karakter → WhatsApp >
-   Perangkat tertaut > Tautkan dengan nomor telepon.
-7. Pantau RAM dari panel/` .ping` (melaporkan RSS proses).
+Cara utama — binary, tanpa install:
+
+1. Buat server egg **Bun**, RAM 500 MB, disk ≥ 512 MB (binary 109 MB).
+   Egg Bun hanya dipakai sebagai container Linux; binary tidak butuh
+   `bun`/`node` terinstall, cukup glibc x86_64 (atau arm64 sesuai panel).
+2. Download binary dari GitHub Release (`roccky-lite-linux-x64` /
+   `-linux-arm64`, verifikasi `SHA256SUMS.txt`), upload ke folder server,
+   rename `roccky-lite`, lalu `chmod +x roccky-lite` (file manager panel
+   atau console bila tersedia).
+3. Upload `plugins/` (minimal `basic.js`) dan `config.json`
+   (`{"phone":"628xxxxxxxxxx","prefix":"."}` dari `config.example.json`),
+   atau set env `BOT_PHONE=628xxxxxxxxxx` di panel.
+4. Startup command: `./roccky-lite`
+5. Pairing: console panel → kode 8 karakter → WhatsApp > Perangkat
+   tertaut > Tautkan dengan nomor telepon.
+6. `.auth/` persisten (session + state). Update bot = upload binary baru
+   menimpa yang lama lalu restart; jangan hapus `.auth/`, `plugins/`,
+   `config.json`. Tambah fitur = taruh file di `plugins/`, hot-reload
+   tanpa restart.
+7. Pantau RAM dari panel/`.ping` (melaporkan RSS proses).
+
+Cara dev dari source (bukan untuk panel produksi):
+`bun install --production && BOT_PHONE=628xxx bun --smol index.js`,
+build binary sendiri: `bun run build` / `bun run build:arm64`.
+Release binary dibangun GitHub Actions (`.github/workflows/release.yml`,
+manual atau tag `v*`) untuk x64 + arm64 + checksum.
 
 ## Kriteria lulus spike
 
