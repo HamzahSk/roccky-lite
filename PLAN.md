@@ -201,3 +201,13 @@ roccky_bot ke sini sebelum spike lulus.
   welcome batch custom, goodbye, promote, addprem/cekprem/listprem/
   buyprem, sewa add/cek, expiry premium+sewa deterministik (jam
   palsu), bot-join intro.
+
+## v0.6.0 — porting fitur roccky_bot (2026-12-28)
+
+- Inventaris 445 nama command; 308 FETCH + 13 APIKEY terport, total
+  **386 command / 15 file plugin lazy**, 0 termuat saat startup (8 ms).
+- Fondasi interaktif: card thumbnail+tombol, list, progress, media
+  vn/ptv/doc/audio/video/img; API publik bersama `lib/apis.js`.
+- Nol dep baru; node_modules 22 MB, data kuis 468 KB lazy-load.
+- Dry-run 82 pesan mock, RSS 70 MB. Yang tertinggal eksplisit di
+  PORTING.md (ffmpeg/session/owner-bahaya).

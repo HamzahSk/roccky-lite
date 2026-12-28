@@ -17,7 +17,7 @@ import { createNet } from './lib/net.js';
 import { createQueue } from './lib/queue.js';
 import * as ui from './lib/interactive.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -63,7 +63,7 @@ const lastBusyReply = new Map();
 
 async function reloadPlugins() {
   registry = await loadPlugins(join(HOME, 'plugins'));
-  console.log(`[lite] plugin di-reload: ${registry.names().join(', ')}`);
+  console.log(`[lite] plugin di-reload: ${registry.size} command`);
   return registry.size;
 }
 
@@ -87,6 +87,11 @@ function baseCtx(event, extra = {}) {
 
 function extractText(message) {
   if (!message) return '';
+  // Unwrap disappearing/viewOnce agar tap tombol & caption tetap dispatch.
+  message = message.ephemeralMessage?.message
+    || message.viewOnceMessage?.message
+    || message.viewOnceMessageV2?.message
+    || message;
   return message.conversation
     || message.extendedTextMessage?.text
     || message.imageMessage?.caption
@@ -132,7 +137,7 @@ async function handleMessage(event) {
   }
   const isGroup = jid.endsWith('@g.us');
 
-  if (isGroup && (config.features.hooksAllMessages || LINK_RE.test(text))) {
+  if (config.features.hooksAllMessages || (isGroup && LINK_RE.test(text))) {
     const ctx = baseCtx(event, { text, command: '' });
     for (const plugin of await registry.hookPlugins('message')) {
       try { await plugin.onMessage?.(ctx); }
@@ -147,6 +152,24 @@ async function handleMessage(event) {
   const command = (space < 0 ? body : body.slice(0, space)).toLowerCase();
   if (!registry.has(command)) return;
   const argText = space < 0 ? '' : body.slice(space + 1).trim();
+
+  // Gate global ban/mute/adminonly (cache db, hanya saat command).
+  // Owner selalu bebas; gagal baca db tidak memblokir command.
+  const senderJid = key.participantAlt || key.participant || jid;
+  const isOwnerCmd = Boolean(config.owner)
+    && (numOf(senderJid) === config.owner || numOf(key.participant || '') === config.owner);
+  if (!isOwnerCmd) {
+    try {
+      const [userDoc, chatDoc] = await Promise.all([
+        db.users.get(senderJid), isGroup ? db.groups.get(jid) : db.chats.get(jid),
+      ]);
+      if (userDoc?.banned || chatDoc?.mute || chatDoc?.banned) return;
+      if (isGroup && chatDoc?.adminonly) {
+        const admins = (chatDoc.admins || []).map(numOf);
+        if (!admins.includes(numOf(senderJid))) return;
+      }
+    } catch { /* gate gagal = lanjut, bukan blokir semua */ }
+  }
 
   const now = Date.now();
   if (now - lastGcCheck > 30_000) {
@@ -212,7 +235,7 @@ if (DRY) {
 
 watchPlugins(join(HOME, 'plugins'), (next) => {
   registry = next;
-  console.log(`[lite] plugin di-reload: ${registry.names().join(', ')}`);
+  console.log(`[lite] plugin di-reload: ${registry.size} command`);
 });
 
 const { WaClient, createStore, ConsoleLogger } = await import('zapo-js');
@@ -334,6 +357,19 @@ async function runDry() {
     if (u.includes('video.example')) {
       return new Response(new Uint8Array(2048), { headers: { 'content-type': 'video/mp4', 'content-length': '2048' } });
     }
+    if (u.includes('audio.example')) {
+      return new Response(new Uint8Array(1024), { headers: { 'content-type': 'audio/ogg', 'content-length': '1024' } });
+    }
+    if (u.includes('doc.example')) {
+      return new Response(new Uint8Array(1024), { headers: { 'content-type': 'application/pdf', 'content-length': '1024' } });
+    }
+    if (u.includes('api.waifu.pics')) return json({ url: 'https://img.example/reaction.png' });
+    if (u.includes('api.deline.web.id/maker/attp')) {
+      return new Response(PNG, { headers: { 'content-type': 'image/png', 'content-length': String(PNG.length) } });
+    }
+    if (u.includes('thumb-huge.example')) { // melewati cap thumbnail 512 KB
+      return new Response(PNG, { headers: { 'content-type': 'image/png', 'content-length': '999999' } });
+    }
     return new Response('not found', { status: 404 });
   };
   net = createNet({ home: HOME, config, fetchImpl: mockFetch });
@@ -345,6 +381,13 @@ async function runDry() {
     message: {
       send: async (jid, content, opts) => { sent.push({ jid, content, opts }); return { id: `mock-${sent.length}` }; },
       downloadToFile: async (_source, path) => { writeFileSync(path, PNG); },
+      // Descriptor upload untuk header card (bentuk WaMediaUploadResult).
+      upload: async (_path, opts) => ({
+        url: 'https://mmg.example/thumb', directPath: '/thumb',
+        mediaKey: new Uint8Array(32), fileSha256: new Uint8Array(32),
+        fileEncSha256: new Uint8Array(32), fileLength: PNG.length,
+        mediaKeyTimestamp: 1, mimetype: opts?.mimetype,
+      }),
     },
     privacy: {
       blocked: [],
@@ -391,8 +434,8 @@ async function runDry() {
 
   check('lazy: belum ada plugin termuat saat start', registry.loadedCount() === 0);
   await run('ping', ev('.ping'), () => lastText().includes('pong!'));
-  check('lazy: hanya basic termuat setelah .ping', registry.loadedCount() === 1);
-  await run('help', ev('.help'), () => lastText().includes('.cuaca') && lastText().includes('.antilink'));
+  check('lazy: hanya basic+hook termuat setelah .ping', registry.loadedCount() >= 1 && registry.loadedCount() < registry.entries.length);
+  await run('help', ev('.help'), () => lastText().includes('.cuaca') && lastText().includes('.antilink') && lastText().includes('.vn'));
   await run('menu', ev('.menu'), () => Boolean(sent[sent.length - 1].content.interactiveMessage));
   await run('list', ev('.list'), () => Boolean(sent[sent.length - 1].content.interactiveMessage));
   await run('button-reply', ev('', { message: { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":".ping"}' } } } }),
@@ -412,6 +455,64 @@ async function runDry() {
   await run('sticker-quote', ev('', {
     message: { extendedTextMessage: { text: '.sticker', contextInfo: { quotedMessage: { imageMessage: { mimetype: 'image/png' } } } } },
   }), () => sent[sent.length - 1].content.type === 'sticker');
+
+  // --- Fondasi media: vn/ptv/doc/audio/video/img + helper ui -------
+  await run('vn', ev('.vn https://audio.example/a.ogg halo vn'),
+    (s) => s[0].content.type === 'audio' && s[0].content.ptt === true
+      && s[0].content.mimetype === 'audio/ogg; codecs=opus' && s[1]?.content === 'halo vn');
+  await run('ptv', ev('.ptv https://video.example/v.mp4'),
+    () => sent[sent.length - 1].content.type === 'ptv');
+  await run('doc', ev('.doc https://doc.example/laporan.pdf Ini laporan'),
+    () => { const c = sent[sent.length - 1].content; return c.type === 'document' && c.fileName === 'laporan.pdf' && c.caption === 'Ini laporan'; });
+  await run('audio', ev('.audio https://audio.example/a.ogg'),
+    () => { const c = sent[sent.length - 1].content; return c.type === 'audio' && !c.ptt; });
+  await run('video', ev('.video https://video.example/v.mp4 caption video'),
+    () => { const c = sent[sent.length - 1].content; return c.type === 'video' && c.caption === 'caption video'; });
+  await run('img', ev('.img https://img.example/a.png caption gambar'),
+    () => { const c = sent[sent.length - 1].content; return c.type === 'image' && c.caption === 'caption gambar'; });
+  await run('vn-bukan-audio', ev('.vn https://img.example/a.png'),
+    () => lastText().includes('bukan audio'));
+  {
+    const JID = '628111111111@s.whatsapp.net';
+    const card = await ui.sendCard(client, JID, {
+      title: 'Judul', body: 'Isi *card*', footer: 'roccky-lite',
+      buttons: [{ text: 'Ping', id: '.ping' }],
+      thumbnailUrl: 'https://img.example/thumb.png', net,
+    });
+    const cardMsg = sent[sent.length - 1].content.interactiveMessage;
+    check('card-thumbnail', card.withThumbnail === true
+      && cardMsg.header.hasMediaAttachment === true
+      && Boolean(cardMsg.header.imageMessage.url)
+      && cardMsg.nativeFlowMessage.buttons.length === 1);
+    const bad = await ui.sendCard(client, JID, {
+      title: 'Judul', body: 'Isi card', buttons: [{ text: 'Ping', id: '.ping' }],
+      thumbnailUrl: 'https://thumb-huge.example/big.png', net,
+    });
+    const badMsg = sent[sent.length - 1].content.interactiveMessage;
+    check('card-thumbnail-gagal-fallback', bad.withThumbnail === false
+      && !badMsg.header.imageMessage
+      && badMsg.body.text === 'Isi card'
+      && badMsg.nativeFlowMessage.buttons.length === 1);
+    await ui.sendCard(client, JID, {
+      title: 'Judul', body: 'Isi tanpa tombol',
+      thumbnailUrl: 'https://img.example/thumb.png', net,
+    });
+    check('card-tanpa-tombol-gambar',
+      Boolean(sent[sent.length - 1].content.imageMessage?.caption?.includes('Isi tanpa tombol')));
+    await ui.sendList(client, JID, {
+      text: 'Pilih satu:', buttonTitle: 'Lihat opsi',
+      sections: [{ title: 'Basic', rows: [{ title: 'Ping', description: 'tes', id: '.ping' }] }],
+    });
+    check('sendList', sent[sent.length - 1].content.interactiveMessage
+      .nativeFlowMessage.buttons[0].name === 'single_select');
+    await ui.sendMedia(client, JID, { type: 'gif', media: '/tmp/x.mp4', caption: 'gif!' });
+    const gif = sent[sent.length - 1].content;
+    check('sendMedia-gif', gif.type === 'video' && gif.gifPlayback === true && gif.mimetype === 'video/mp4');
+    check('parseButtonId',
+      ui.parseButtonId({ interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":".ping"}' } } }) === '.ping'
+      && ui.parseButtonId({ listResponseMessage: { singleSelectReply: { selectedRowId: '.help' } } }) === '.help'
+      && ui.parseButtonId({ conversation: 'halo' }) === null);
+  }
 
   await run('math', ev('.math'), () => lastText().includes('Berapa'));
   await run('jawab-salah', ev('.jawab -999'), () => lastText().includes('Belum tepat'));
@@ -526,6 +627,18 @@ async function runDry() {
     await dbE.close();
     rmSync(homeE, { recursive: true, force: true });
   }
+
+  // --- Porting v0.6.0: perwakilan tiap batch kategori ---------------
+  await run('maker-attp', ev('.attp halo lite'), (s) => s.some((m) => m.content.type === 'sticker'));
+  await run('maker-reaction', ev('.hug'), (s) => s.some((m) => ['image','sticker'].includes(m.content.type)));
+  await run('tools-morse', ev('.morse sos'), () => /[•.]/.test(lastText()));
+  await run('download-usage', ev('.tiktok'), () => lastText().includes('.tiktok'));
+  await run('explore-usage', ev('.ytsearch'), () => sent.length > 0);
+  await run('ai-tanpa-key', ev('.ai halo'), () => lastText().includes('AI_GATEWAY_KEY'));
+  await run('quiz-mulai', ev('.caklontong', { jid: GROUP }), () => sent.length > 0);
+  await run('quiz-skip', ev('.skipcak', { jid: GROUP }), () => sent.length > 0);
+  await run('user-allmenu', ev('.allmenu'), (s) => s.some((m) => String(m.content).includes('.tiktok')));
+  await run('admin-antitoxic', ev('.antitoxic on', { jid: GROUP }), () => lastText().length > 0);
 
   await run('profile', ev('.profile'), () => lastText().includes('Profil') && lastText().includes('Limit'));
   await run('db-owner', ev('.db'), () => lastText().includes('Database') && lastText().includes('local'));

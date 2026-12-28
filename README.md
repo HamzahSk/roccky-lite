@@ -1,7 +1,8 @@
 # roccky-lite
 
 Bot WhatsApp **sangat ringan** di atas Bun + [zapo-js](https://zapo.to),
-plugin `.js` eksternal lazy + hot-reload, 27 command, database
+plugin `.js` eksternal lazy + hot-reload, **386 command** (porting
+roccky_bot, lihat [PORTING.md](PORTING.md)), database
 MongoDB (opsional) + fallback SQLite lokal. Dua mode jalan dari satu codebase:
 
 1. **Mode source — Wispbyte** (rekomendasi server ROCCKY: RAM 562 MB,
@@ -28,6 +29,10 @@ API publik.
 | owner | `.stats` `.reload` `.db` (khusus `OWNER_NUMBER`) |
 
 `.help` dibangun dari header plugin tanpa meng-import semuanya.
+`.allmenu` menampilkan semua kategori; `.command` list interaktif per
+kategori. Kategori porting: download, explore, maker, ai, quiz, admin,
+manage, user, tools-extra — detail + yang belum bisa ringan di
+[PORTING.md](PORTING.md).
 
 ## Database (MongoDB + fallback lokal)
 

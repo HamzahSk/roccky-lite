@@ -1,4 +1,4 @@
-// commands: math, tebak, jawab
+// commands: math, tebak
 // category: fun
 // description: kuis matematika & tebak kata per chat (tanpa timer)
 // State kuis per chat di state host dengan timestamp kedaluwarsa — tidak
@@ -13,7 +13,7 @@ const TTL_MS = 5 * 60 * 1000;
 const rand = (n) => Math.floor(Math.random() * n);
 
 export default {
-  commands: ['math', 'tebak', 'jawab'],
+  commands: ['math', 'tebak'],
   category: 'fun',
   async run(ctx) {
     const { client, jid, command, text, state, prefix } = ctx;

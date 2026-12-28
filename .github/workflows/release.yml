@@ -32,14 +32,21 @@ jobs:
           bun build index.js --compile --minify --target=bun-linux-arm64 \
             --outfile dist/roccky-lite-linux-arm64
           cp -r plugins dist/plugins
+          mkdir -p dist/lib dist/data
+          cp lib/apis.js dist/lib/
+          cp -r lib/scrapers-lite dist/lib/
+          cp -r data/quiz dist/data/
           cp config.example.json dist/
           cd dist && sha256sum roccky-lite-linux-x64 roccky-lite-linux-arm64 > SHA256SUMS.txt
           ls -lh
       - name: Verifikasi binary x64 di folder bersih (tanpa node_modules)
         run: |
-          mkdir -p /tmp/clean/plugins
+          mkdir -p /tmp/clean/plugins /tmp/clean/lib /tmp/clean/data
           cp dist/roccky-lite-linux-x64 /tmp/clean/roccky-lite
           cp plugins/*.js /tmp/clean/plugins/
+          cp lib/apis.js /tmp/clean/lib/
+          cp -r lib/scrapers-lite /tmp/clean/lib/
+          cp -r data/quiz /tmp/clean/data/
           cd /tmp/clean && ./roccky-lite --dry-run && ./roccky-lite --version
       - uses: actions/upload-artifact@v4
         with:

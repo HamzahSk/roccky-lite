@@ -169,3 +169,11 @@ lalu pertimbangkan mode binary (dry-run binary RSS 57 MB).
   expiring. Sewa habis = bot pamit + keluar grup sendiri.
 - Welcome/goodbye/groupevent default OFF per grup, dinyalakan admin
   dengan `.welcome on` dll.
+
+## v0.6.0 — porting fitur
+
+Deploy source otomatis menyertakan `plugins/`, `lib/scrapers-lite/`, dan
+`data/quiz/`. `features.hooksAllMessages` default ON (moderasi/afk/quiz
+reply); set `false` di config.json bila ingin jalur tercepat. Alias AI
+text-gen aktif bila env `AI_GATEWAY_KEY` diset (jangan kirim key di chat).
+Provider publik bisa menolak IP panel — error dijawab jujur di chat.
