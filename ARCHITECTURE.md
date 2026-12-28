@@ -26,7 +26,9 @@ roccky-lite/
 │   │                         maker.js, tools.js, ai.js
 │   ├── data/                 db.js (Mongo primer + SQLite mirror), state.js (kv)
 │   ├── media/                interactive.js (button/list/card/album),
-│   │                         audio.js (sniff + VN Opus), thumbnail.js (cache/resize),
+│   │                         audio.js (sniff + VN Opus), ffmpeg.js (binary statis +
+│   │                         antrean konversi 1 job), ffmpeg-command.js
+│   │                         (progress+limit/refund), thumbnail.js,
 │   │                         media-command-helpers.js
 │   ├── events/events.js      anticall, welcome/goodbye, expiry premium/sewa
 │   └── dev/                  dry-run.js (mock), check.js (syntax semua file)

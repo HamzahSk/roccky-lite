@@ -32,9 +32,7 @@ source Wispbyte otomatis via git.
 
 | Fitur | Alasan | Jalur offload |
 |---|---|---|
-| sound-effect 41, tovideo, toaudio, swm, ytcut, bratvid/bratvidhd | ffmpeg lokal | GitHub CI render / API eksternal |
 | amrender, jjam | render Alight Motion GitHub CI + token | tetap di roccky_bot / CI terpisah |
-| audiosticker, asticker | sharp+ffmpeg | CI / API |
 | chatgpt, busuu, duolingo, capcut/ccrender, fbprivate | session cookie per user kompleks | port khusus per layanan bila diputuskan |
 | 13 alias AI text-gen | butuh API key owner | set `AI_GATEWAY_KEY` (+URL/model) di env panel |
 | antiporn enforcement | API key NSFW | set key layanan |
@@ -148,3 +146,41 @@ Risiko live: VN pertama di panel menunggu unduh ffmpeg ±29 MB
 progress), disk naik ±79 MB (19→±98 MB dari 1 GB), CPU konversi
 berebut 35% dengan bot (dibatasi 1 thread), putar VN hasil konversi
 di HP belum terverifikasi live.
+
+## v0.8.0 — ffmpeg pack lokal (2026-12-28)
+
+Tahap 1 plan fitur sisa: kelompok ffmpeg yang dulu ditunda kini jalan
+lokal memakai ffmpeg statis yang sudah ada sejak v0.6.2 (downloader
+dipindah ke `lib/media/ffmpeg.js`, dipakai bersama `audio.js`).
+**441 command** (386 + 55), 156 file plugin lazy.
+
+Baru: sound-effect **41** (40 filter persis roccky_bot + `tupai`,
+data-driven `plugins/tools/sound-effect.js`, hasil VN), `.tovideo/.tovid`
+(sticker→MP4; audio+URL gambar / gambar+URL audio→video statis 720p;
+audio saja→video waveform maks 5 mnt), `.toaudio/.tomp3`, `.swm`
+premium (EXIF pack/publisher ditulis sendiri, tanpa re-encode bila
+webp ≤1 MB), `.ytcut/.ytclip/.youtubecut` (potongan 1–60 dtk; video
+penuh diunduh dulu via provider YouTube lite, dinyatakan jujur),
+`.bratvid/.bratvidhd` (frame kata aqul-brat sama seperti `.brat`,
+sticker WebP animasi 512; hd = premium render lokal q90, bukan API
+upscale), `.audiosticker/.asticker/.stickeraudio/.stikaudio` (waveform
+showwaves → sticker WebP animasi, maks 10 dtk pertama, tanpa sharp).
+
+Ringan panel: antrean konversi global **1 berjalan + maks 4 menunggu**
+(lebih = tolak jujur), `-threads 1`, timeout per job 120–180 dtk,
+cap input 16 MB / output 1–32 MB per fitur, cap durasi (audio 15 mnt,
+waveform 5 mnt, sticker 10 dtk), spool file bukan Buffer, progress
+edit + posisi antre, limit 1/job refund penuh bila gagal (owner bebas).
+
+Verifikasi nyata workspace (ffmpeg sistem, bukan mock): 41/41 filter
+render lolos di sampel stereo + mono Opus VN; E2E plugin asli bass
+185 ms, toaudio 106 ms, asticker WebP ANIM 179 KB 378 ms, swm EXIF
+terbaca; bratvid 30 kata WebP ±5 KB; check 192/192, dry-run 108 mock
+441 command RSS 77 MB, fixture 24 pass. Belum terverifikasi live:
+CPU panel 35% untuk job video panjang (estimasi 3–7x lebih lambat
+dari workspace), `libwebp_anim/showwaves/tpad` di build statis panel,
+endpoint frame brat dari IP panel, metadata pack `.swm` tampil di HP,
+sticker animasi waveform diterima WA.
+
+Sisa plan: fondasi session terenkripsi + Busuu → Duolingo, AM render
+GitHub CI, CapCut, ChatGPT + sisa kecil.
