@@ -17,66 +17,47 @@ async function sendMenu(ctx) {
   const sisa = u.premiumUntil > Date.now()
     ? ` (sisa ${Math.ceil((u.premiumUntil - Date.now()) / 86400000)} hari)` : '';
   const name = u.name || ctx.event?.pushName || `@${String(me).split('@')[0]}`;
-  const statusLine = `⭐ Status: ${ctx.isOwner ? 'Owner' : premium ? `Premium${sisa}` : 'Free'} • 🎟️ Limit: ${u.limit ?? '-'} • ✨ Level ${u.level ?? 1} (${u.xp ?? 0} XP)`;
-  const botLine = `🤖 roccky-lite v${ctx.host?.version || '-'} • ${totalCmd(g)} command • uptime ${ctx.fmt.uptime()}`;
   const body = [
     `👋 Halo, *${name}*!`,
-    statusLine,
-    botLine,
+    `⭐ Status: ${ctx.isOwner ? 'Owner' : premium ? `Premium${sisa}` : 'Free'} • 🎟️ Limit: ${u.limit ?? '-'} • ✨ Level ${u.level ?? 1} (${u.xp ?? 0} XP)`,
+    `🤖 roccky-lite v${ctx.host?.version || '-'} • ${totalCmd(g)} command • uptime ${ctx.fmt.uptime()}`,
     `🗄️ Database: ${ctx.db?.mode?.() || 'lokal'}`,
     '',
     'Tap tombol/list di bawah ini. Manual:',
     ...[...g.entries()].map(([cat, x]) => `• ${cat} (${x.commands.length}) — ${prefix}menu ${cat}`),
     `Semua teks: ${prefix}allmenu`,
   ].join('\n');
-  const card = {
-    title: '🤖 roccky-lite', body, footer: 'Bun + zapo-js • sangat ringan',
-    buttons: [
-      { text: '👤 Profile', id: `${prefix}profile` },
-      { text: '⭐ Premium', id: `${prefix}buyprem` },
-    ],
-    list: {
-      buttonTitle: '📂 Lihat menu',
-      sections: [
-        { title: 'Cepat', rows: [
-          { title: '📚 All Menu', description: 'Semua command (teks lengkap)', id: `${prefix}allmenu` },
-          { title: '👑 Owner', description: 'Kontak owner bot', id: `${prefix}owner` },
-          { title: '🏓 Ping', description: 'Tes kecepatan + RSS', id: `${prefix}ping` },
-        ] },
-        { title: 'Kategori', rows: [...g.entries()].map(([cat, x]) => ({
-          title: `📁 ${cat}`, description: `${x.commands.length} command`, id: `${prefix}menu ${cat}`,
-        })) },
-      ],
-    },
-    net: ctx.net, home: ctx.host?.home,
-  };
+  // SATU pesan: header thumbnail + info + tombol Profile/Premium +
+  // list (All Menu baris pertama section Cepat, lalu kategori).
   const img = ctx.config.menuImage || '';
   try {
-    if (/^https?:\/\//.test(img)) {
-      // Gaya preview link seperti .play (terbukti render): pesan preview
-      // native zapo DULUAN (thumbnail kecil + judul + deskripsi, teks
-      // memuat URL menuImage = matchedText), lalu kartu tombol+list
-      // tanpa header gambar. Preview+button satu pesan tidak bisa:
-      // linkPreview hanya ada di typed text zapo (tanpa tombol), dan
-      // externalAdReply di nativeFlow diabaikan klien WA (v0.7.2).
-      await ui.sendLinkPreview(client, jid, {
-        title: '🤖 roccky-lite',
-        body: `${statusLine} • ${totalCmd(g)} command`,
-        text: [`👋 Halo, *${name}*!`, statusLine, botLine].join('\n'),
-        thumbnailUrl: img, sourceUrl: img, net: ctx.net,
-        thumbnailMaxBytes: 4 * 1024 * 1024,
-      });
-      await ui.sendCard(client, jid, card);
-    } else {
-      // Path lokal: header gambar kartu (terbukti muncul) satu pesan;
-      // kosong eksplisit = header teks saja (tanpa fallback).
-      await ui.sendCard(client, jid, {
-        ...card,
-        thumbnailPath: img || undefined,
-        thumbnailFallbackPath: img ? ctx.config.menuImageFallback : undefined,
-        thumbnailMimetype: 'image/jpeg',
-      });
-    }
+    await ui.sendCard(client, jid, {
+      title: '🤖 roccky-lite', body, footer: 'Bun + zapo-js • sangat ringan',
+      buttons: [
+        { text: '👤 Profile', id: `${prefix}profile` },
+        { text: '⭐ Premium', id: `${prefix}buyprem` },
+      ],
+      list: {
+        buttonTitle: '📂 Lihat menu',
+        sections: [
+          { title: 'Cepat', rows: [
+            { title: '📚 All Menu', description: 'Semua command (teks lengkap)', id: `${prefix}allmenu` },
+            { title: '👑 Owner', description: 'Kontak owner bot', id: `${prefix}owner` },
+            { title: '🏓 Ping', description: 'Tes kecepatan + RSS', id: `${prefix}ping` },
+          ] },
+          { title: 'Kategori', rows: [...g.entries()].map(([cat, x]) => ({
+            title: `📁 ${cat}`, description: `${x.commands.length} command`, id: `${prefix}menu ${cat}`,
+          })) },
+        ],
+      },
+      thumbnailUrl: /^https?:\/\//.test(img) ? img : undefined,
+      thumbnailPath: img && !/^https?:\/\//.test(img) ? img : undefined,
+      // URL/path utama gagal -> media/profile.jpg lokal -> header teks.
+      // menuImage kosong eksplisit = teks saja (tanpa fallback).
+      thumbnailFallbackPath: img ? ctx.config.menuImageFallback : undefined,
+      thumbnailMimetype: 'image/jpeg',
+      net: ctx.net, home: ctx.host?.home,
+    });
   } catch {
     await client.message.send(jid, body);
   }
