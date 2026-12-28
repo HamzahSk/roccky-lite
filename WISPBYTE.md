@@ -60,7 +60,7 @@ Environment variable (Startup → Environment, atau `config.json`):
 | `CITY` | tidak | Kota default `.cuaca`/`.sholat`, default `Pontianak` |
 | `MONGODB_URI` | tidak | URI MongoDB Atlas; kosong = SQLite lokal murni. Rahasia — jangan dibagikan/di-commit |
 | `MONGODB_DB` | tidak | Nama database, default `roccky_lite` |
-| `SESSION_SECRET` | untuk `.busuu`/`.duolingo` | String acak min. 32 karakter, kunci enkripsi session cookie per-user (AES-256-GCM). Kosong = fitur login menolak jujur, bot tetap jalan. Rahasia — jangan dibagikan/di-commit/di-chat; menggantinya membuat semua session lama tidak terbaca (user login ulang). Alternatif: `sessionSecret` di `config.json` |
+| `SESSION_SECRET` | untuk `.busuu`/`.duolingo`/`.capcut` | String acak min. 32 karakter, kunci enkripsi session cookie per-user (AES-256-GCM). Kosong = fitur login menolak jujur, bot tetap jalan. Rahasia — jangan dibagikan/di-commit/di-chat; menggantinya membuat semua session lama tidak terbaca (user login ulang). Alternatif: `sessionSecret` di `config.json` |
 | `AI_GATEWAY_KEY` | untuk `.ai`/`.duolingo auto` | API key gateway OpenAI-compatible. Rahasia — jangan dibagikan/di-commit/di-chat |
 | `AI_GATEWAY_URL` | tidak | Base URL gateway, default `https://api.openai.com/v1` |
 | `AI_GATEWAY_MODEL` | tidak | Nama model, default `gpt-4o-mini` |
@@ -87,6 +87,28 @@ maks 100 MB). Syarat aktif:
    otomatis setelah restart (`.jobs` owner menampilkan job aktif).
 4. Foto/video/audio user di-upload sementara ke uploader publik
    (catbox/qu.ax/uguu) agar runner bisa mengambilnya.
+
+### Render CapCut (`.capcut`/`.ccrender`, v0.11.0)
+
+Search/detail/download/stalk template gratis untuk semua user;
+render + login khusus premium (owner/partner boleh). Syarat aktif:
+env `SESSION_SECRET` (lihat tabel) — tanpa itu login/render menolak
+jujur. Akun CapCut per-user dibuat otomatis via temp mail GPTMail
+(recreate maks 1/jam/user) atau login cookie sendiri di chat
+pribadi; session terenkripsi lokal, tidak dimirror Mongo. Render
+berjalan di cloud CapCut (panel hanya HTTP + spool MP4 maks 64 MiB,
+polling 7 dtk, deadline 10 menit), antrean partner>premium, owner
+bypass, maks `capcut.maxConcurrentRenders` (default 2) berjalan,
+limit 3/render refund gagal/batal. Template Pro ditolak; foto slot
+maks 2 MiB dan di-upload sementara ke uploader publik agar sesi
+bisa dilanjutkan setelah restart. Risiko live: render sukses belum
+pernah terkonfirmasi, host upload ByteDance per sesi/region bisa
+berubah (error menyebut hostname yang ditolak), domain temp-mail
+bisa diblokir, IP panel bisa kena captcha/rate-limit.
+
+Sticker audio (`.audiosticker`) sejak v0.11.0 memakai percobaan
+ringan fps10/8/6 + track Opus; bila animasi tidak didukung ffmpeg
+panel, hasil fallback waveform statis + catatan, bukan error total.
 
 Tentang `--smol`: terverifikasi lokal bahwa
 `MAIN_FILE="--smol index.js"` menghasilkan perintah shell

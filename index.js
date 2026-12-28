@@ -27,7 +27,7 @@ import { createEvents } from './lib/events/events.js';
 import { createNet } from './lib/net/transport.js';
 import * as ui from './lib/media/interactive.js';
 
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -73,13 +73,13 @@ async function reloadPlugins() {
   return registry.size;
 }
 
-// Session cookie per-user terenkripsi (.busuu/.duolingo); tanpa
+// Session cookie per-user terenkripsi (.busuu/.duolingo/.capcut); tanpa
 // sessionSecret fitur login menolak jujur, bot tetap jalan. Dry-run
 // memakai secret tes lokal bila owner belum set, agar alur login mock
 // bisa dibuktikan tanpa menyentuh secret asli.
 if (DRY && !config.sessionSecret) config.sessionSecret = 'dry-run-session-secret-0123456789abcdef';
 const sessions = createSessions({ state, secret: config.sessionSecret });
-// Job persisten render AM (lib/data/jobs.js): recovery lintas restart.
+// Job persisten render AM/CapCut (lib/data/jobs.js): recovery restart.
 const jobs = createJobs(state);
 const { handleMessage, handleGroup, baseCtx } = createDispatch({
   config, state, db, sessions, jobs, events, ui, queue, dry: DRY, version: VERSION, home: HOME,
@@ -165,13 +165,21 @@ let stopped = false;
 client.on('connection', (event) => {
   if (event.status === 'open') {
     backoffMs = 2_000;
-    // Recovery sesi render AM lintas restart: hanya bila ada job
-    // persisten (plugin tetap lazy bila tidak ada).
+    // Recovery sesi render AM/CapCut lintas restart: hanya bila ada job
+    // persisten tipe itu (plugin tetap lazy bila tidak ada).
     if (!recoveryDone && jobs.list().length) {
       recoveryDone = true;
-      import('./plugins/maker/amrender.js')
-        .then((mod) => mod.recoverAmrenderJobs(baseCtx(null, {})))
-        .catch((e) => console.error('[lite] recovery amrender gagal:', e.message));
+      const types = new Set(jobs.list().map((job) => job.type));
+      if (types.has('amrender')) {
+        import('./plugins/maker/amrender.js')
+          .then((mod) => mod.recoverAmrenderJobs(baseCtx(null, {})))
+          .catch((e) => console.error('[lite] recovery amrender gagal:', e.message));
+      }
+      if (types.has('capcut-render')) {
+        import('./plugins/maker/capcut.js')
+          .then((mod) => mod.recoverCapcutJobs(baseCtx(null, {})))
+          .catch((e) => console.error('[lite] recovery capcut gagal:', e.message));
+      }
     }
     console.log(`[lite] koneksi terbuka, RSS ${Math.round(process.memoryUsage().rss / 1048576)} MB`);
     return;

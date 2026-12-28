@@ -43,7 +43,10 @@ export default {
         ...(ctx.jobs?.list().filter((job) => job.type === 'amrender').map((job) =>
           `🎬 Render AM ${job.payload?.metadata?.title || job.payload?.presetUrl || job.id}: fase ${job.payload?.phase || '?'}`
           + `${job.payload?.phase === 'queued' ? ' (antre prioritas)' : ''}, sejak ${Math.round((Date.now() - job.createdAt) / 1000)} dtk lalu. Batal oleh user: ${prefix}jjam batal`) || []),
-        'Job render AM persisten lintas restart (SQLite lokal); recovery otomatis saat koneksi terbuka.',
+        ...(ctx.jobs?.list().filter((job) => job.type === 'capcut-render').map((job) =>
+          `✂️ Render CapCut ${job.payload?.title || job.payload?.detail?.title || job.payload?.templateId || job.id}: fase ${job.payload?.phase || '?'}`
+          + `${job.payload?.phase === 'queued' ? ' (antre prioritas)' : ''}, sejak ${Math.round((Date.now() - job.createdAt) / 1000)} dtk lalu. Batal oleh user: ${prefix}capcut batal`) || []),
+        'Job render AM/CapCut persisten lintas restart (SQLite lokal); recovery otomatis saat koneksi terbuka.',
       ].join('\n'));
       return;
     }

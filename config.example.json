@@ -23,5 +23,9 @@
     "maxRes": 1080,
     "fps": 30,
     "maxConcurrentRenders": 2
+  },
+  "capcut": {
+    "maxConcurrentRenders": 2,
+    "sessionTimeoutMs": 300000
   }
 }

@@ -3,12 +3,15 @@
 // Pecahan maker.js lama: katalog/cover/preview + panduan render.
 // Template Viral tidak membuka link preset alight.link / template_id
 // CapCut di halaman publik, jadi render tidak bisa langsung dari id:
-// AM diarahkan ke sesi .jjam <link preset> (render CI lite v0.10.0),
-// CapCut ke panduan editor (render CapCut tahap berikutnya).
+// AM diarahkan ke sesi .jjam <link preset> (render CI lite v0.10.0);
+// CapCut dicocokkan judulnya ke pencarian CapCut — padanan kuat
+// non-Pro masuk sesi render .capcut asli (gate premium/limit/antrean
+// tetap di handler CapCut), selain itu fallback search/editor jujur.
 import { mediaCap, readHead, runMaker } from '../../lib/core/maker-shared.js';
 import {
-  parseTvId, sniffMedia, tvDetail, tvListing, tvSearch,
+  parseTvId, pickTvCapcutMatch, sniffMedia, tvDetail, tvListing, tvSearch,
 } from '../../lib/net/scrapers/maker.js';
+import { capcutSearch } from '../../lib/net/scrapers/capcut.js';
 
 // ---------------- Template Viral ----------------
 const TV_PAGE_SIZE = 9;
@@ -70,9 +73,9 @@ async function runTviral(ctx) {
     `▶️ ${prefix}tviral preview <id> — video preview`,
     `🔀 ${prefix}tviral terkait <id> — template terkait`,
     `🎲 ${prefix}tviral acak [am|capcut] — template acak`,
-    `🎬 ${prefix}tviral render <id> — panduan render (AM: lanjut .jjam <link preset>)`,
+    `🎬 ${prefix}tviral render <id> — render/panduan (AM: .jjam <link preset>; CapCut: padanan kuat masuk .capcut render)`,
     '',
-    'Catatan jujur: Template Viral tidak membuka link preset alight.link / template_id CapCut di halaman publik, dan roccky-lite tidak punya render AM/CapCut — katalog, cover, dan preview saja; render lewat editor Template Viral / aplikasi AM/CapCut.',
+    'Catatan jujur: Template Viral tidak membuka link preset alight.link / template_id CapCut di halaman publik. AM lanjut .jjam <link preset>; CapCut dicocokkan judulnya — hanya padanan kuat non-Pro yang masuk sesi render .capcut (premium), selain itu fallback pencarian/editor.',
   ].join('\n');
 
   const listText = (items, heading, extra = []) => [
@@ -242,37 +245,68 @@ async function runTviral(ctx) {
     const data = await tvDetail(net, input);
     const appName = data.app === 'capcut' ? 'CapCut' : data.app === 'alight-motion' ? 'Alight Motion' : null;
     const isAm = data.app === 'alight-motion';
+    const isCapcut = data.app === 'capcut';
+    // CapCut: katalog tidak membuka template_id, jadi cari judul yang
+    // sama di CapCut. Kandidat Pro dibuang; hanya padanan kuat
+    // (skor judul >= 75) yang ditawari render langsung.
+    let match = null;
+    let searchFailed = false;
+    if (isCapcut) {
+      try {
+        const deps = ctx.host?.tviralDeps || {};
+        const search = deps.capcutSearch || ((query) => capcutSearch(net, query));
+        const { results } = await search(data.title);
+        const free = (results || []).filter((item) => !(item.premium === true || item.free === false));
+        match = pickTvCapcutMatch(data, free);
+      } catch (error) {
+        searchFailed = true;
+        console.error('[lite] tviral capcut match gagal:', error.message);
+      }
+    }
+    const strong = Boolean(match?.strong && match.candidate?.id);
     const body = [
       `🎬 *Render${appName ? ` ${appName}` : ''}: ${data.title}*`,
       tvMeta(data) || null, '',
       isAm
         ? 'Template Viral tidak membuka link preset alight.link di halaman publik, jadi bot tidak bisa render langsung dari id ini — tapi render AM ada di lite lewat .jjam.'
-        : 'Template Viral tidak membuka template_id CapCut di halaman publik, jadi bot tidak bisa render langsung dari id ini.',
+        : strong
+          ? `Template Viral tidak membuka template_id CapCut, tapi judul ini ketemu padanan kuat di CapCut: *${match.candidate.title || data.title}* (id ${match.candidate.id}). Render lanjut di sesi .capcut asli (khusus premium, limit 3).`
+          : 'Template Viral tidak membuka template_id CapCut di halaman publik, dan tidak ada padanan judul yang cukup kuat/non-Pro di pencarian CapCut, jadi bot tidak bisa render langsung dari id ini.',
       '',
       ...(isAm ? [
         '*Cara render di bot:*',
         `1. Buka editor Template Viral: ${data.editorUrl} lalu ikuti tombol/link preset-nya sampai dapat link alight.link.`,
         `2. Kirim link itu ke bot: ${prefix}jjam <link preset> — bot mengecek preset, kamu kirim foto sejumlah slot${data.slots ? ` (${data.slots} foto)` : ''}, ketik gas, hasil MP4 dikirim balik.`,
         `3. Cek hasil geraknya dulu: ${prefix}tviral preview ${data.id}`,
+      ] : strong ? [
+        '*Cara render di bot:*',
+        `1. Ketuk tombol Render CapCut / ketik ${prefix}capcut render ${match.candidate.id}`,
+        `2. Kirim foto sejumlah slot${data.slots ? ` (${data.slots} foto)` : ''}, ketik gas, hasil MP4 dikirim balik.`,
+        `3. Cek hasil geraknya dulu: ${prefix}tviral preview ${data.id}`,
       ] : [
         '*Cara render manual:*',
         `1. Buka editor Template Viral: ${data.editorUrl}`,
-        appName
-          ? `2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasi ${appName}, lalu ganti foto sejumlah slot${data.slots ? ` (${data.slots} foto)` : ''} dan ekspor.`
-          : '2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasinya, lalu ganti foto dan ekspor.',
+        isCapcut
+          ? `2. Atau cari judulnya di CapCut bot: ${prefix}capcut cari ${data.title}`
+          : appName
+            ? `2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasi ${appName}, lalu ganti foto sejumlah slot${data.slots ? ` (${data.slots} foto)` : ''} dan ekspor.`
+            : '2. Ikuti tombol/link di halaman itu untuk membuka template di aplikasinya, lalu ganti foto dan ekspor.',
         `3. Cek hasil geraknya dulu: ${prefix}tviral preview ${data.id}`,
+        searchFailed ? '⚠️ Pencarian CapCut barusan gagal, jadi padanan belum bisa dipastikan.' : null,
       ]),
       '',
       `🔀 Terkait: ${prefix}tviral terkait ${data.id} • 📄 Detail: ${prefix}tviral detail ${data.id}`,
     ].filter((line) => line != null).join('\n');
     await ui.sendCard(client, jid, {
-      title: '🎬 Panduan render', body, footer: tvAppLabel(data.app),
+      title: strong ? '🎬 Render CapCut' : '🎬 Panduan render', body, footer: tvAppLabel(data.app),
       thumbnailUrl: data.cover, net,
       buttons: [
+        ...(strong ? [{ text: '▶️ Render CapCut', id: `${prefix}capcut render ${match.candidate.id}` }] : []),
         { text: '▶️ Preview', id: `${prefix}tviral preview ${data.id}` },
-        { text: '🔀 Terkait', id: `${prefix}tviral terkait ${data.id}` },
-        { text: '📄 Detail', id: `${prefix}tviral detail ${data.id}` },
-      ],
+        ...(isCapcut && !strong
+          ? [{ text: '🔎 Cari di CapCut', id: `${prefix}capcut cari ${truncate(data.title, 40)}` }]
+          : [{ text: '🔀 Terkait', id: `${prefix}tviral terkait ${data.id}` }]),
+      ].slice(0, 3),
     });
     return;
   }

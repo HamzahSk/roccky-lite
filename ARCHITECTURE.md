@@ -1,6 +1,6 @@
-# Arsitektur roccky-lite (v0.9.0)
+# Arsitektur roccky-lite (v0.11.0)
 
-Bot WhatsApp ringan (Bun + zapo-js): 444 command, plugin lazy per file,
+Bot WhatsApp ringan (Bun + zapo-js): 449 command, plugin lazy per file,
 media spool disk, database MongoDB + mirror SQLite. Dokumen ini peta
 struktur + aturan dependensi + cara menambah fitur tanpa merusak kerapian.
 
@@ -24,7 +24,9 @@ roccky-lite/
 │   │   ├── apis.js           provider publik + circuit breaker + sendApiMedia
 │   │   └── scrapers/         download/{index,social,youtube}.js, explore.js,
 │   │                         maker.js, tools.js, ai.js, busuu.js, duolingo.js,
-│   │                         amrender.js (klien GitHub Actions render AM)
+│   │                         amrender.js (klien GitHub Actions render AM),
+│   │                         capcut.js (cloud render + allowlist host),
+│   │                         gptmail.js (temp mail OTP)
 │   ├── data/                 db.js (Mongo primer + SQLite mirror), state.js (kv),
 │   │                         session.js (cookie per-user AES-256-GCM, ctx.sessions),
 │   │                         jobs.js (job render persisten, ctx.jobs)
@@ -41,7 +43,8 @@ roccky-lite/
 │   ├── download/ tiktok, youtube, instagram, facebook, twitter, pinterest,
 │   │             spotify, mediafire, gdrive, terabox, douyin, reddit, videy, socialdl
 │   ├── explore/  lyric, loker, ytsearch, play, pinsearch, stickerly, ...
-│   ├── maker/    brat, attp, ttp, qc, fake, reaction, tviral, ...
+│   ├── maker/    brat, attp, ttp, qc, fake, reaction, tviral, amrender,
+│   │             capcut, audiosticker, ...
 │   ├── tools/    ocr, hd, removebg, ssweb, cuaca, kurs, translate, wiki, qr, ...
 │   ├── stalker/  igstalk, ttstalk, ffstalk, robloxstalk, dcstalk, cekwa
 │   ├── ai/       chat (alias gateway), image, mindgrasp, suno, nanobanana
@@ -58,7 +61,7 @@ roccky-lite/
 └── config.example.json       contoh config (menuImage bisa URL/path/kosong)
 ```
 
-158 file plugin; startup memuat 0 file (hanya header `// commands:`
+160 file plugin; startup memuat 0 file (hanya header `// commands:`
 yang di-scan), file di-import saat command/hook pertamanya dipakai.
 
 ## Aturan dependensi (arah panah = boleh import)

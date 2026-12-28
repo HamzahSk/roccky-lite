@@ -33,7 +33,7 @@ source Wispbyte otomatis via git.
 | Fitur | Alasan | Jalur offload |
 |---|---|---|
 | amrender, jjam | render Alight Motion GitHub CI + token | tetap di roccky_bot / CI terpisah |
-| chatgpt, capcut/ccrender, fbprivate | session cookie per user kompleks | port khusus per layanan bila diputuskan (busuu/duolingo sudah masuk v0.9.0) |
+| chatgpt, fbprivate | session cookie per user kompleks | port khusus per layanan bila diputuskan (busuu/duolingo v0.9.0, capcut v0.11.0) |
 | 13 alias AI text-gen | butuh API key owner | set `AI_GATEWAY_KEY` (+URL/model) di env panel |
 | antiporn enforcement | API key NSFW | set key layanan |
 | antidelete penuh, cmdstic trigger, autosticker gambar tanpa caption | host belum dispatch pesan tanpa teks ke hook | perubahan dispatch index.js |
@@ -249,3 +249,59 @@ diset = menolak jujur. Verifikasi offline mock: 10 tes
 prioritas, recovery, cancel/refund, token kosong). Belum
 terverifikasi live: dispatch/poll/artifact asli dari IP panel,
 upload media ke host publik, render tombol/list/progress di HP.
+
+## v0.11.0 — CapCut cloud + perbaikan sticker audio (2026-12-28)
+
+Tahap 4: `.capcut`/`.ccrender`/`.cc` adaptasi roccky_bot bentuk
+terbaru (allowlist `23cdbc1`). Search/detail/download/stalk template
+gratis anonim untuk semua user (limit 1, detail gratis, refund
+gagal); render + login premium-only (owner/partner boleh, free
+diarahkan `.buyprem`). Akun per-user: auto-create temp mail GPTMail
++ OTP (recreate maks 1/jam/user, cooldown bertahan logout) atau
+login cookie sendiri chat pribadi; session terenkripsi fondasi
+v0.9.0 (`SESSION_SECRET` wajib), kredensial tidak ditampilkan/di-log,
+email hanya tersamar. Render cloud CapCut: kartu metadata, template
+Pro ditolak sebelum kumpul foto, sesi foto per slot (langsung/album
+berurutan, quote + add, quote album lama jujur tidak bisa di lite),
+mode crop/fit/blur/normal via photo-fit, antrean prioritas
+partner>premium (owner bypass), progress satu pesan edit, limit
+3/render refund gagal/batal/kedaluwarsa, foto slot cap 2 MiB
+(kompresi Bun.Image), job persisten + recovery lintas restart
+(task yang sama dilanjutkan; foto lokal belum ter-upload batal +
+refund), hasil MP4 di-spool disk. Allowlist host upload
+ByteDance/TOS persis sumber termasuk `tosv.com`,
+`bytedanceapi.com`, `byteplusapi.com`; lookalike ditolak dan error
+menyebut hostname agar laporan user cukup untuk fix. `.tviral`
+CapCut: title-match kuat (skor judul >=75) non-Pro masuk tombol
+sesi render `.capcut` (gate premium/limit/antrean tetap), selain
+itu fallback preview/search/editor jujur. Foto sesi di-upload
+sementara ke uploader publik untuk recovery (dinyatakan di usage).
+
+Perbaikan `.audiosticker`/`.asticker` (error live di panel),
+referensi BOTCAHX/RTXZY-MD `plugins/sticker-sa.js`: pola lama
+fps15/q60/`libwebp_anim` format rgba terlalu berat untuk panel dan
+tidak membawa audio asli/`isAnimated`. Sekarang percobaan
+fps10/q50 -> fps8/q35 -> fps6/q25, `showwaves` mono 48kHz +
+`format=yuva420p`, encoder `libwebp` loop 0, timeout 60 dtk per
+percobaan, hasil wajib animasi 512x512 <=1 MiB; track audio Opus
+64k mono 48kHz maks 10 dtk ditempel sebagai unknown field 26
+stickerMessage pola RTXZY (`isAnimated` eksplisit). Animasi gagal =
+fallback waveform statis `showwavespic` -> WebP 512 + catatan;
+embed audio gagal = sticker visual saja + catatan. Verifikasi
+ffmpeg nyata workspace: MP3 panjang + VN Opus mono, WebP animasi
+<=1 MiB, Opus + fallback statis valid. Belum terverifikasi live:
+encoder/filter build ffmpeg statis panel, penerimaan unknown
+field sticker audio oleh WhatsApp/zapo di HP, CPU panel.
+
+Verifikasi offline CapCut mock (tanpa akun/render asli): 21 tes
+baru (search/detail/download gate Pro/stalk/cookie/register-login
+XOR+captcha/GPTMail OTP/render upload TOS->poll->spool/host baru
+ditolak menyebut nama/resume task/gate premium/render MP4/
+refund/cancel/antrean/recovery/login temp-mail+cooldown/tviral
+match/payload sticker audio), dry-run free search -> gate.
+Belum terverifikasi live: render CapCut sukses (belum pernah
+terkonfirmasi bahkan di roccky_bot), host upload per sesi/region
+bisa berubah lagi, domain temp-mail bisa diblokir CapCut, IP panel
+bisa kena captcha/429, tombol/progress/MP4 di HP.
+
+Sisa plan: ChatGPT + sisa kecil.
