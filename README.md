@@ -160,10 +160,26 @@ bun run dry                # mock semua command+hook+antrean, tanpa WA/jaringan
 ## Aturan ringan
 
 Dependensi: zapo-js + store-sqlite + driver `mongodb` (lazy,
-hanya di-import bila `MONGODB_URI` diset). Tanpa sharp/ffmpeg/
-undici/axios/cheerio.
-Sticker pakai `Bun.Image` bawaan. Fitur berat lewat `fetch` ke layanan
-luar. Detail di [PLAN.md](PLAN.md).
+hanya di-import bila `MONGODB_URI` diset). Tanpa sharp/undici/axios/
+cheerio. Sticker pakai `Bun.Image` bawaan. Fitur berat lewat `fetch`
+ke layanan luar. Detail di [PLAN.md](PLAN.md).
+
+## Audio & voice note (v0.6.2)
+
+Semua audio yang dikirim disiapkan `lib/audio.js`: kontainer di-sniff
+dari magic bytes (content-type provider sering bohong — audio FB
+berlabel `video/mp4`), mimetype selalu akurat, durasi diisi dari
+metadata file/provider. Voice note wajib OGG/Opus di WhatsApp, jadi
+VN dari MP3/M4A (`.ttvn`, `.fbvn`, `.vn`, `.tovn` termasuk reply
+video) dikonversi; audio biasa MP3/M4A/OGG tidak dikonversi.
+Konversi memakai ffmpeg statis yang diunduh **sekali** saat pertama
+dibutuhkan ke `.auth/bin/` (x64 28,9 MB / arm64 25,1 MB, SHA256
+terpin+terverifikasi; binary hasil ~79/50 MB di disk), `-threads 1`,
+hasil di-cache per hash file (`.auth/tmp/vn-cache`, cap 50 MB).
+MP3 3 menit → Opus 32k mono ±3,5 dtk 1 core (estimasi ±10 dtk di
+35% CPU panel); VN pertama menambah waktu unduh ffmpeg. Gagal
+konversi → audio biasa + catatan, tidak pernah VN rusak.
+Env: `FFMPEG_PATH` (binary sendiri), `LITE_FFMPEG=off` (tanpa unduh).
 
 ## Events (v0.5.0)
 

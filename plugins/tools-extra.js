@@ -828,10 +828,8 @@ export default {
       });
       if (!media) { await send(`Reply audio dengan ${prefix}tovn untuk menjadikannya voice note.`); return; }
       try {
-        if (media.key === 'videoMessage' || /^video\//.test(media.mimetype)) {
-          await send('❌ Video ke VN butuh transcode ffmpeg (tidak ada di lite). Reply file audio saja.');
-          return;
-        }
+        // Video pun bisa: lib/audio.js mengekstrak track audio dan
+        // mengonversinya ke OGG/Opus (ffmpeg statis unduh sekali).
         await ui.sendMedia(client, jid, {
           type: 'vn', media: media.path,
           mimetype: media.mimetype || 'audio/ogg; codecs=opus',

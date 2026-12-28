@@ -4,10 +4,9 @@
 // Media selalu lewat spool disk (ctx.net.spool, cap config.mediaMaxBytes)
 // dan dikirim dari path via ctx.ui.sendMedia — tidak ada Buffer utuh
 // untuk file besar. Sticker memakai Bun.Image bawaan runtime
-// (resize+webp), tanpa sharp/ffmpeg. Tanpa transcoder: .vn/.ptv
-// meneruskan file apa adanya (VN paling bagus dari ogg/opus, PTV dari
-// video pendek persegi); format lain tetap dikirim, render di klien
-// penerima tidak dijamin.
+// (resize+webp), tanpa sharp. Audio/VN disiapkan lib/audio.js via
+// sendMedia: sniff magic bytes, VN non-Opus dikonversi OGG/Opus
+// (ffmpeg statis unduh sekali), mimetype selalu akurat.
 import { rmSync } from 'node:fs';
 
 const TYPE_BY_MIME = [
@@ -74,7 +73,10 @@ export default {
       const spool = await net.spool(url, { maxBytes: ctx.config.mediaMaxBytes });
       try {
         const mimetype = mimeOf(url, spool.contentType);
-        if (spec.expect && mimetype && !spec.expect.test(mimetype)) {
+        // Audio m4a (FB/IG DASH) sering berlabel video/mp4; sniff byte
+        // di sendMedia yang memutuskan, jadi jangan tolak di sini.
+        const audioish = spec.expect && (spec.expect.test(mimetype) || mimetype === 'video/mp4');
+        if (spec.expect && mimetype && !audioish) {
           await send(`❌ URL itu bukan ${spec.label} (content-type: ${mimetype}). `
             + `Pakai ${prefix}dl atau ${prefix}doc untuk file apa adanya.`);
           return;

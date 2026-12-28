@@ -5,8 +5,8 @@
 // download.js (ctx.net: cap + SSRF), media selalu spool disk lalu
 // ctx.ui.sendMedia/sendAlbum. Hasil: media + card thumbnail berisi info
 // dan tombol format lain (id = payload command, body = fallback teks).
-// Tanpa ffmpeg: audio hanya dari track yang memang disediakan platform/
-// provider (TikTok music, FB audio m4a, YT/Spotify mp3 provider).
+// Audio dari track platform/provider; VN (ttvn/fbvn/douvn) dikonversi
+// ke OGG/Opus + mimetype hasil sniff oleh lib/audio.js via sendMedia.
 import {
   tiktok, douyin, facebook, instagram, twitter, reddit, getPin, mediafire,
   gdrive, videy, spotifyDownload, terabox, ytDownload, ytInfo, ytPlaylist,

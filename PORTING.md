@@ -102,3 +102,49 @@ timeout/429/405), nekolabs HF Space tidur (image-gen providerDown
 jujur sampai bangun), Mindgrasp kuota guest per IP bersama.
 Fixture respons asli tersanitasi: `test/fixtures/` (download 20,
 explore-maker 3, tools-ai 12) + tes parser offline.
+
+## v0.6.2 — audio/VN bisa diputar (sniff + konversi Opus)
+
+Akar masalah (file asli provider di-sniff 2026-12-28): TikTok music,
+YT MP3, Spotify = MP3 (ID3, ct `audio/mpeg`) tetapi jalur VN
+mengirimnya `ptt=true` — VN WhatsApp wajib OGG/Opus, MP3 gagal
+decode. Audio FB = kontainer MP4 (ftyp mp41, m4a DASH) dengan
+content-type `video/mp4` yang diteruskan sebagai mimetype audio.
+`.tovn` meneruskan mimetype asal (MP3 sebagai VN), seconds sering
+kosong (ytmp3/play), waveform tidak pernah diisi.
+
+Perbaikan terpusat di `sendMedia` (`lib/interactive.js`) +
+`lib/audio.js`, menutup semua jalur (.vn/.audio/.dl, ttmp3/ttvn,
+fbmp3/fbvn, doump3/douvn, ytmp3, spotify/spotplay, play, meloboom,
+ttphoto music, suno, tovn): sniff magic bytes (mp3/m4a/ogg-opus/
+ogg/wav/webm/flac/aac), mimetype akurat, seconds dari Xing/mvhd/
+granule ogg/provider, VN non-Opus dikonversi OGG/Opus 32k mono
+48 kHz + waveform RMS asli 64 nilai, audio webm/wav/flac/aac
+dikonversi non-ptt, MP3/M4A/OGG biasa tanpa konversi. `.tovn` reply
+video sekarang bisa (ekstrak track audio). Gagal konversi → audio
+biasa/dokumen + catatan jujur.
+
+Opsi konversi dievaluasi: (a) ffmpeg statis unduh sekali — dipilih;
+(b) WASM (@ffmpeg/core ±31 MB, lambat+RAM besar; decoder AAC/M4A
+WASM tidak andal) — ditolak; (c) API konversi nexray — endpoint
+tidak ada (404 terverifikasi); (d) provider format OGG langsung —
+tidak tersedia di provider yang dipakai. Sumber terpilih:
+eugeneware/ffmpeg-static rilis berversi b6.0 (build johnvansickle),
+asset .gz mentah (tanpa tar/xz di panel, gunzip via zlib):
+x64 unduh 28.928.723 B sha256 17c1ae10…128f → binary 78.683.840 B;
+arm64 unduh 25.131.803 B sha256 2b708b2d…ada1 → binary 50.015.760 B.
+Checksum diverifikasi sebelum gunzip/chmod, ELF dicek, `-version`
+dites. johnvansickle tar.xz 6.0.1 (41,2/19,0 MB) ditolak karena
+butuh tar+xz yang belum tentu ada di egg; BtbN 65,5 MB lebih besar.
+Konversi terukur workspace: MP3/M4A 3 menit → Opus 52x realtime
+1 core (taskset, ±3,5 dtk; E2E prepare 1,4/1,2 dtk), estimasi
+panel 35% CPU ±10 dtk, `-threads 1`, timeout 180 dtk, durasi maks
+15 menit, cache hash isi cap 50 MB LRU (hit 4 ms), RSS proses
+46–50 MB. Unduh pertama E2E (PATH tanpa ffmpeg): 17 dtk total
+termasuk konversi dari workspace; di panel bisa lebih lama.
+
+Risiko live: VN pertama di panel menunggu unduh ffmpeg ±29 MB
+(progress download ada di jalur downloader; .vn/.tovn tanpa pesan
+progress), disk naik ±79 MB (19→±98 MB dari 1 GB), CPU konversi
+berebut 35% dengan bot (dibatasi 1 thread), putar VN hasil konversi
+di HP belum terverifikasi live.

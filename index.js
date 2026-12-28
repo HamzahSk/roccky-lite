@@ -18,7 +18,7 @@ import { createQueue } from './lib/queue.js';
 import * as ui from './lib/interactive.js';
 import { friendlyError } from './lib/errors.js';
 
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -359,7 +359,10 @@ async function runDry() {
       return new Response(new Uint8Array(2048), { headers: { 'content-type': 'video/mp4', 'content-length': '2048' } });
     }
     if (u.includes('audio.example')) {
-      return new Response(new Uint8Array(1024), { headers: { 'content-type': 'audio/ogg', 'content-length': '1024' } });
+      // OGG/Opus asli 1 detik: sniff lib/audio.js harus mengenalinya
+      // sebagai VN valid tanpa konversi/unduhan ffmpeg saat dry-run.
+      const ogg = Buffer.from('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', 'base64');
+      return new Response(ogg, { headers: { 'content-type': 'audio/ogg', 'content-length': String(ogg.length) } });
     }
     if (u.includes('doc.example')) {
       return new Response(new Uint8Array(1024), { headers: { 'content-type': 'application/pdf', 'content-length': '1024' } });
@@ -836,6 +839,76 @@ async function runDry() {
     check('transport-post-form', apiCall.method === 'POST'
       && apiCall.body === 'url=https%3A%2F%2Fx.example%2Fa+b&hd=1'
       && apiCall.headers['content-type'].startsWith('application/x-www-form-urlencoded'));
+  }
+
+
+  // --- v0.6.2: sniff audio, konversi VN, cache, fallback --------------
+  {
+    const { sniffAudio, prepareAudioFile } = await import('./lib/audio.js');
+    const { mkdtempSync, rmSync: rm2 } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const homeA = mkdtempSync(join(tmpdir(), 'lite-audio-'));
+    const oggBytes = Buffer.from(
+      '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',
+      'base64');
+    // MP3 sintetis: ID3 + frame MPEG1 L3 128k 44.1k (seperti TikTok/YT).
+    const mp3 = Buffer.concat([
+      Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]),
+      Buffer.from([0xff, 0xfb, 0x90, 0x00]), Buffer.alloc(16000, 0x55),
+    ]);
+    const mp3Path = join(homeA, 'lagu.mp3'); writeFileSync(mp3Path, mp3);
+    const sniffMp3 = sniffAudio(mp3Path);
+    check('audio-sniff-mp3', sniffMp3.format === 'mp3'
+      && sniffMp3.mimetype === 'audio/mpeg' && sniffMp3.seconds > 0.5);
+    // M4A DASH FB: ftyp mp41 + mvhd 60 dtk (content-type aslinya video/mp4).
+    const mvhd = Buffer.alloc(40); mvhd.write('mvhd', 0, 'latin1');
+    mvhd.writeUInt32BE(1000, 16); mvhd.writeUInt32BE(60000, 20);
+    const m4a = Buffer.concat([
+      Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp41', 'latin1'), Buffer.alloc(16), mvhd,
+    ]);
+    const m4aPath = join(homeA, 'fb.mp4'); writeFileSync(m4aPath, m4a);
+    const sniffM4a = sniffAudio(m4aPath);
+    check('audio-sniff-m4a', sniffM4a.format === 'm4a'
+      && sniffM4a.mimetype === 'audio/mp4' && Math.round(sniffM4a.seconds) === 60);
+    const oggPath = join(homeA, 'vn.ogg'); writeFileSync(oggPath, oggBytes);
+    check('audio-sniff-ogg-opus', sniffAudio(oggPath).format === 'ogg-opus');
+    const webmPath = join(homeA, 'a.webm');
+    writeFileSync(webmPath, Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]));
+    check('audio-sniff-webm', sniffAudio(webmPath).format === 'webm');
+    const wav = Buffer.alloc(64); wav.write('RIFF', 0, 'latin1');
+    wav.write('WAVE', 8, 'latin1'); wav.writeUInt32LE(176400, 28);
+    const wavPath = join(homeA, 'a.wav'); writeFileSync(wavPath, wav);
+    check('audio-sniff-wav', sniffAudio(wavPath).format === 'wav');
+    // VN dari MP3: konversi (impl palsu menulis OGG/Opus asli) + waveform.
+    let converts = 0;
+    const fakeConvert = async (_bin, _input, output) => {
+      converts += 1; writeFileSync(output, oggBytes);
+      return new Uint8Array(64).fill(50);
+    };
+    const vn = await prepareAudioFile(mp3Path, { ptt: true, home: homeA, convertImpl: fakeConvert });
+    check('audio-vn-mp3-konversi', vn.ptt === true && vn.converted === true
+      && vn.mimetype === 'audio/ogg; codecs=opus'
+      && sniffAudio(vn.path).format === 'ogg-opus' && vn.waveform.length === 64);
+    // Cache hit: konverter yang meledak pun tidak dipanggil lagi.
+    const vn2 = await prepareAudioFile(mp3Path, {
+      ptt: true, home: homeA,
+      convertImpl: async () => { throw new Error('tidak boleh dipanggil'); },
+    });
+    check('audio-vn-cache-hit', vn2.cached === true && converts === 1 && vn2.ptt === true);
+    // Audio biasa MP3/M4A tidak dikonversi, mimetype dari sniff.
+    const plain = await prepareAudioFile(m4aPath, { ptt: false, home: homeA, convertImpl: fakeConvert });
+    check('audio-biasa-m4a-tanpa-konversi', plain.converted === false
+      && plain.mimetype === 'audio/mp4' && Math.round(plain.seconds) === 60);
+    // Gagal konversi VN -> audio biasa + fallback (bukan VN rusak).
+    const homeB = mkdtempSync(join(tmpdir(), 'lite-audio-b-'));
+    const fb = await prepareAudioFile(mp3Path, {
+      ptt: true, home: homeB,
+      convertImpl: async () => { throw new Error('ffmpeg tidak ada'); },
+    });
+    check('audio-vn-gagal-fallback', fb.ptt === false && fb.fallback === true
+      && fb.mimetype === 'audio/mpeg');
+    rm2(homeA, { recursive: true, force: true });
+    rm2(homeB, { recursive: true, force: true });
   }
 
   // Antrean: 3 jalan + cap antre; kelebihan ditolak, bukan ditumpuk.
