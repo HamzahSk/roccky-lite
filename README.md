@@ -133,7 +133,7 @@ Hook opsional: deklarasikan `// hooks: message, group` lalu export
 
 Plugin **tanpa import paket npm**; helper host lewat `ctx`:
 `{ client, event, jid, sender, senderAlt, isGroup, isOwner, command,
-text, state, ui, net, config, prefix, registry, host }`.
+text, state, db, events, ui, net, config, prefix, registry, host }`.
 `state` = key-value SQLite persisten (cache memori + prepared
 statement). `net` = `fetchJson/fetchText/fetchBytes/spool` dengan
 timeout + batas ukuran streaming (media ke `.auth/tmp/`, kirim dari
@@ -155,3 +155,33 @@ hanya di-import bila `MONGODB_URI` diset). Tanpa sharp/ffmpeg/
 undici/axios/cheerio.
 Sticker pakai `Bun.Image` bawaan. Fitur berat lewat `fetch` ke layanan
 luar. Detail di [PLAN.md](PLAN.md).
+
+## Events (v0.5.0)
+
+Adaptasi pola RTXZY-MD/roccky_bot, ditulis ulang ringan (`lib/events.js`,
+scheduler expiry satu timer tanpa polling):
+
+- **Anticall** (default **ON**): panggilan masuk → peringatan teks
+  (maks 1x/10 mnt per penelepon) lalu blokir otomatis. Owner & user
+  premium bebas. zapo-js tidak punya API rejectCall, jadi panggilan
+  tidak bisa ditolak di level signaling — blokir yang menghentikannya.
+  Atur: `.anticall on/off` (owner), buka blokir: `.unblock 628xxx`.
+  Catatan: doc settings lama yang sudah tersimpan dengan
+  `anticall:false` tetap OFF sampai `.anticall on`.
+- **Welcome/goodbye** per grup (default OFF): `.welcome on/off`,
+  `.goodbye on/off`, template custom `.welcome set Halo @user di
+  @group, anggota ke-@count!` (placeholder `@user @group @count
+  @desc`). Join banyak orang = satu pesan batch. Bot baru masuk grup
+  = pesan perkenalan otomatis.
+- **Notifikasi grup** (default OFF): `.groupevent on` → promote/demote/
+  ganti nama/deskripsi diumumkan.
+- **Premium**: `.addprem @tag/628xxx 7d|30d|1y|permanent` (owner,
+  stacking), `.delprem`, `.listprem`, `.cekprem`, `.buyprem` (info +
+  wa.me owner, pembayaran manual; teks harga via settings `premInfo`).
+  Expiry otomatis: pengingat H-1, lalu premium dicabut + notifikasi
+  user & owner.
+- **Sewa grup**: `.sewa add 30d` (owner, di grup; stacking),
+  `.sewa del`, `.sewa cek`. Pengingat H-1 di grup; saat habis bot
+  pamit lalu keluar grup otomatis.
+- **Limit harian** reset lazy saat touch pertama di hari baru
+  (Asia/Pontianak), tanpa timer tengah malam; premium tidak direset.

@@ -158,3 +158,14 @@ lalu pertimbangkan mode binary (dry-run binary RSS 57 MB).
 - Database/backup panel Premium-only — tidak masalah: session+state
   SQLite file biasa di `.auth/`, backup = download folder itu manual.
 - 1 port allocation tidak dipakai bot (koneksi WhatsApp keluar saja).
+
+## Events & expiry (v0.5.0)
+
+- Anticall default ON: penelepon selain owner/premium diperingatkan
+  lalu diblokir (zapo-js tanpa rejectCall). `.anticall off` untuk
+  mematikan, `.unblock 628xxx` untuk membuka.
+- Premium & sewa grup expiry jalan dari scheduler satu timer di
+  proses bot — tidak ada cron/polling, nol biaya saat tidak ada yang
+  expiring. Sewa habis = bot pamit + keluar grup sendiri.
+- Welcome/goodbye/groupevent default OFF per grup, dinyalakan admin
+  dengan `.welcome on` dll.

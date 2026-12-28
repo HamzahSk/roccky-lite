@@ -12,11 +12,12 @@ import { liteHome, loadConfig } from './lib/home.js';
 import { loadPlugins, watchPlugins } from './lib/plugins.js';
 import { createState } from './lib/state.js';
 import { createDatabase } from './lib/db.js';
+import { createEvents } from './lib/events.js';
 import { createNet } from './lib/net.js';
 import { createQueue } from './lib/queue.js';
 import * as ui from './lib/interactive.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');
@@ -48,7 +49,10 @@ console.log(`[lite] v${VERSION} home=${HOME} ${registry.size} command `
 console.log(config.phone
   ? `[lite] pairing code untuk ${config.phone.slice(0, 3)}…${config.phone.slice(-2)}`
   : '[lite] phone belum diset: mode QR');
-db.init().catch(() => {});
+// Events: anticall/welcome/goodbye/expiry premium+sewa. Scheduler satu
+// timer; refresh setelah db siap (scan expiry dari mirror lokal).
+const events = createEvents({ db, state, config, getClient: () => client });
+db.init().then(() => events.refresh()).catch(() => {});
 
 const numOf = (jid) => String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
 const LINK_RE = /(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/|t\.me\/)/i;
@@ -67,12 +71,15 @@ function baseCtx(event, extra = {}) {
   const jid = event.key.remoteJid;
   const sender = event.key.participant || jid;
   const senderAlt = event.key.participantAlt || event.key.remoteJidAlt || '';
+  const contextInfo = event.message?.extendedTextMessage?.contextInfo || {};
   return {
     client, event, jid, sender, senderAlt,
+    mentions: contextInfo.mentionedJid || [],
+    quotedSender: contextInfo.participant || '',
     isGroup: jid.endsWith('@g.us'),
     isOwner: Boolean(config.owner)
       && (numOf(sender) === config.owner || numOf(senderAlt) === config.owner),
-    state, db, ui, net, config, prefix: config.prefix, registry, dry: DRY,
+    state, db, events, ui, net, config, prefix: config.prefix, registry, dry: DRY,
     host: { reloadPlugins, queueStats: () => queue.stats() },
     ...extra,
   };
@@ -186,8 +193,9 @@ async function handleGroup(event) {
       ]);
     }).catch(() => {});
   }
+  await events.handleGroup(event).catch((e) => console.error('[lite] event grup gagal:', e.message));
   const ctx = {
-    client, event, jid: event.groupJid, state, db, ui, net, config,
+    client, event, jid: event.groupJid, state, db, events, ui, net, config,
     prefix: config.prefix, registry, dry: DRY,
     host: { reloadPlugins, queueStats: () => queue.stats() },
   };
@@ -264,6 +272,7 @@ client.on('auth_qr', ({ qr }) => {
 client.on('auth_paired', () => { pairingRequested = false; console.log('[lite] Terhubung ✅'); });
 client.on('message', (event) => { handleMessage(event).catch((e) => console.error('[lite]', e.message)); });
 client.on('group', (event) => { handleGroup(event).catch((e) => console.error('[lite]', e.message)); });
+client.on('call', (event) => { events.handleCall(event).catch((e) => console.error('[lite] anticall gagal:', e.message)); });
 
 // zapo-js tidak punya auto-reconnect: tangani sendiri dengan backoff
 // 2 dtk → maks 60 dtk. Logout (device di-unlink) = berhenti, pairing ulang.
@@ -293,6 +302,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, async () => {
     stopped = true;
     try { await client.disconnect(); } catch { /* panel mematikan proses */ }
+    events.stop();
     await db.close().catch(() => {}); // flush touch + tutup Mongo
     state.close();
     process.exit(0);
@@ -336,7 +346,16 @@ async function runDry() {
       send: async (jid, content, opts) => { sent.push({ jid, content, opts }); return { id: `mock-${sent.length}` }; },
       downloadToFile: async (_source, path) => { writeFileSync(path, PNG); },
     },
+    privacy: {
+      blocked: [],
+      blockUser: async (jid) => { client.privacy.blocked.push(jid); },
+      unblockUser: async (jid) => {
+        client.privacy.blocked = client.privacy.blocked.filter((b) => b !== jid);
+      },
+    },
     group: {
+      left: [],
+      leaveGroup: async (jids) => { client.group.left.push(...jids); },
       queryGroupMetadata: async (jid) => ({
         jid, subject: 'Grup Tes', desc: 'deskripsi', size: 3,
         participants: [
@@ -412,10 +431,102 @@ async function runDry() {
     groupJid: GROUP, action: 'add',
     participants: [{ jid: '628444444444@s.whatsapp.net', phoneJid: '628444444444@s.whatsapp.net' }],
   });
-  check('welcome-send', sent.length > beforeWelcome && lastText().includes('Selamat datang'));
+  check('welcome-send', sent.length > beforeWelcome && lastText().includes('@628444444444'));
   await run('groupinfo', ev('.groupinfo', { jid: GROUP }), () => lastText().includes('Grup Tes'));
   await run('tagall', ev('.tagall halo', { jid: GROUP }),
     () => (sent[sent.length - 1].content.contextInfo?.mentionedJid?.length || 0) === 3);
+  // --- Events: anticall, welcome custom, goodbye, premium, sewa ------
+  await run('anticall-status', ev('.anticall'), () => lastText().includes('Anticall'));
+  await run('anticall-on', ev('.anticall on'), () => lastText().includes('ON'));
+  const beforeCall = sent.length;
+  await events.handleCall({ type: 'offer', callerPnJid: '628777777777@s.whatsapp.net', isVideo: false });
+  check('anticall-block', client.privacy.blocked.includes('628777777777@s.whatsapp.net')
+    && sent.slice(beforeCall).some((x) => String(x.content).includes('tidak menerima panggilan')));
+  await events.handleCall({ type: 'offer', callerPnJid: '628111111111@s.whatsapp.net' }); // owner bebas
+  check('anticall-owner-bebas', !client.privacy.blocked.includes('628111111111@s.whatsapp.net'));
+  await run('unblock', ev('.unblock 628777777777'), () => lastText().includes('dibuka blokirnya')
+    && !client.privacy.blocked.includes('628777777777@s.whatsapp.net'));
+
+  await run('welcome-set', ev('.welcome set Halo @user di @group, anggota ke-@count!', { jid: GROUP }),
+    () => lastText().includes('Template welcome'));
+  const beforeWelcome2 = sent.length;
+  await handleGroup({
+    groupJid: GROUP, action: 'add',
+    participants: [
+      { jid: '628444444444@s.whatsapp.net', phoneJid: '628444444444@s.whatsapp.net' },
+      { jid: '628555555555@s.whatsapp.net', phoneJid: '628555555555@s.whatsapp.net' },
+    ],
+  });
+  check('welcome-batch-custom', sent.length === beforeWelcome2 + 1
+    && lastText().includes('@628444444444') && lastText().includes('@628555555555')
+    && lastText().includes('Grup Tes') && lastText().includes('ke-3'));
+  await run('goodbye-on', ev('.goodbye on', { jid: GROUP }), () => lastText().includes('ON'));
+  const beforeGoodbye = sent.length;
+  await handleGroup({
+    groupJid: GROUP, action: 'remove',
+    participants: [{ jid: '628444444444@s.whatsapp.net', phoneJid: '628444444444@s.whatsapp.net' }],
+  });
+  check('goodbye-send', sent.length > beforeGoodbye && lastText().includes('keluar dari'));
+  await run('groupevent-on', ev('.groupevent on', { jid: GROUP }), () => lastText().includes('ON'));
+  const beforePromote = sent.length;
+  await handleGroup({
+    groupJid: GROUP, action: 'promote',
+    participants: [{ jid: '628222222222@s.whatsapp.net', phoneJid: '628222222222@s.whatsapp.net' }],
+  });
+  check('promote-notif', sent.length > beforePromote && lastText().includes('sekarang admin'));
+
+  await run('addprem', ev('.addprem 628555555555 7d'), (x) => x.some((m) => String(m.content).includes('premium sampai')));
+  check('addprem-db', (await db.users.get('628555555555@s.whatsapp.net')).premium === true);
+  await run('cekprem', ev('.cekprem 628555555555'), () => lastText().includes('premium sampai'));
+  await run('listprem', ev('.listprem'), () => lastText().includes('User premium'));
+  await run('buyprem', ev('.buyprem'), () => lastText().includes('Premium roccky-lite'));
+  await run('sewa-add', ev('.sewa add 30d', { jid: GROUP }), () => lastText().includes('Sewa grup aktif'));
+  await run('sewa-cek', ev('.sewa cek', { jid: GROUP }), () => lastText().includes('Sewa grup ini aktif'));
+  await run('delprem', ev('.delprem 628555555555'), () => lastText().includes('dicabut'));
+
+  // Expiry deterministik: db temp + jam palsu + timer injeksi.
+  {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const homeE = mkdtempSync(join(tmpdir(), 'lite-ev-'));
+    const dbE = createDatabase({ home: homeE, config: {} });
+    await dbE.init();
+    let fakeNow = 1_800_000_000_000;
+    const sentE = [];
+    const leftE = [];
+    const clientE = {
+      message: { send: async (jid, content) => { sentE.push({ jid, content }); } },
+      group: { leaveGroup: async (jids) => { leftE.push(...jids); },
+        queryGroupMetadata: async () => ({ subject: 'Grup E', size: 2, participants: [] }) },
+      privacy: { blockUser: async () => {} },
+    };
+    const evE = createEvents({
+      db: dbE, state, config: { ...config, phone: '628111111111' },
+      getClient: () => clientE, nowFn: () => fakeNow,
+      setTimer: () => ({ unref() {} }), clearTimer: () => {},
+    });
+    await evE.grantPremium('628666666666@s.whatsapp.net', 3_600_000); // 1 jam
+    await evE.setRent(GROUP, 3_600_000, 'owner');
+    check('expiry-terjadwal', evE._test.entries().length === 2);
+    fakeNow += 3_600_001; // lewati expiry
+    await evE.runDue();
+    check('premium-expire', (await dbE.users.get('628666666666@s.whatsapp.net')).premium === false
+      && sentE.some((x) => String(x.content).includes('Premium kamu sudah berakhir')));
+    check('sewa-expire-leave', leftE.includes(GROUP)
+      && (await dbE.groups.get(GROUP, { light: true })).rentUntil === 0);
+    // Bot ditambah ke grup -> intro
+    const beforeIntro = sentE.length;
+    await evE.handleGroup({
+      groupJid: GROUP, action: 'add',
+      participants: [{ jid: '628111111111@s.whatsapp.net', phoneJid: '628111111111@s.whatsapp.net' }],
+    });
+    check('bot-join-intro', sentE.length > beforeIntro
+      && String(sentE[sentE.length - 1].content).includes('roccky-lite'));
+    evE.stop();
+    await dbE.close();
+    rmSync(homeE, { recursive: true, force: true });
+  }
+
   await run('profile', ev('.profile'), () => lastText().includes('Profil') && lastText().includes('Limit'));
   await run('db-owner', ev('.db'), () => lastText().includes('Database') && lastText().includes('local'));
   await run('stats-owner', ev('.stats'), () => lastText().includes('stats') && lastText().includes('Database:'));

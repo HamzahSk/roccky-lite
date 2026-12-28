@@ -1,7 +1,7 @@
-// commands: antilink, welcome, groupinfo, tagall
+// commands: antilink, welcome, goodbye, groupevent, sewa, groupinfo, tagall
 // category: group
-// description: antilink/welcome on-off, info grup, tagall (admin)
-// hooks: message, group
+// description: antilink/welcome/goodbye/sewa grup, info grup, tagall (admin)
+// hooks: message
 // Moderasi ringan: toggle per grup di state (cache memori host), hook
 // onMessage hanya dipanggil host untuk pesan grup mirip-link, onGroup
 // hanya untuk event grup (jarang). Revoke/mention/metadata memakai API
@@ -21,26 +21,63 @@ async function isAdmin(ctx) {
 }
 
 export default {
-  commands: ['antilink', 'welcome', 'groupinfo', 'tagall'],
+  commands: ['antilink', 'welcome', 'goodbye', 'groupevent', 'sewa', 'groupinfo', 'tagall'],
   category: 'group',
   async run(ctx) {
     const { client, jid, command, text, state, prefix } = ctx;
     const send = (content, opts) => client.message.send(jid, content, opts);
     if (!jid.endsWith('@g.us')) { await send('Command ini khusus grup.'); return; }
 
-    if (command === 'antilink' || command === 'welcome') {
+    if (['antilink', 'welcome', 'goodbye', 'groupevent'].includes(command)) {
       const key = `${command}:${jid}`;
-      const arg = text.trim().toLowerCase();
-      if (arg !== 'on' && arg !== 'off') {
-        await send(`${command}: *${state.get(key, false) ? 'ON' : 'OFF'}* — pakai ${prefix}${command} on/off`);
+      const arg = text.trim();
+      const lower = arg.toLowerCase();
+      // Template custom: .welcome set <teks @user @group @count @desc>
+      if ((command === 'welcome' || command === 'goodbye') && lower.startsWith('set ')) {
+        if (!(await isAdmin(ctx))) { await send('Hanya admin grup / owner yang bisa mengubah ini.'); return; }
+        const tpl = arg.slice(4).trim().slice(0, 1000);
+        if (!tpl) { await send(`Pakai: ${prefix}${command} set Halo @user, selamat datang di @group!`); return; }
+        await ctx.db.groups.upsert(jid, { [`${command}Text`]: tpl });
+        await send(`✅ Template ${command} disimpan. Placeholder: @user @group @count @desc`);
+        return;
+      }
+      if (lower !== 'on' && lower !== 'off') {
+        await send(`${command}: *${state.get(key, false) ? 'ON' : 'OFF'}* — pakai ${prefix}${command} on/off`
+          + (command === 'welcome' || command === 'goodbye' ? ` atau ${prefix}${command} set <teks>` : ''));
         return;
       }
       if (!(await isAdmin(ctx))) { await send('Hanya admin grup / owner yang bisa mengubah ini.'); return; }
-      state.set(key, arg === 'on');
+      state.set(key, lower === 'on');
       // Mirror toggle ke doc database (state kv tetap sumber cek cepat).
-      ctx.db?.groups.upsert(jid, { [command]: arg === 'on' }).catch(() => {});
-      ctx.db?.chats.upsert(jid, { isGroup: true, [command]: arg === 'on' }).catch(() => {});
-      await send(`✅ ${command} ${arg.toUpperCase()} untuk grup ini.`);
+      ctx.db?.groups.upsert(jid, { [command]: lower === 'on' }).catch(() => {});
+      ctx.db?.chats.upsert(jid, { isGroup: true, [command]: lower === 'on' }).catch(() => {});
+      await send(`✅ ${command} ${lower.toUpperCase()} untuk grup ini.`);
+      return;
+    }
+
+    if (command === 'sewa') {
+      const [sub, dur] = text.trim().toLowerCase().split(/\s+/);
+      const g = await ctx.db.groups.get(jid, { light: true });
+      if (sub === 'cek' || !sub) {
+        await send(g.rentUntil && g.rentUntil > Date.now()
+          ? `🏠 Sewa grup ini aktif sampai *${ctx.events.fmtDate(g.rentUntil)}* (sisa ${ctx.events.fmtRemaining(g.rentUntil - Date.now())}).`
+          : '🏠 Grup ini belum sewa / sewa sudah habis. Hubungi owner untuk sewa bot.');
+        return;
+      }
+      if (!ctx.isOwner) { await send('Command sewa add/del khusus owner.'); return; }
+      if (sub === 'add') {
+        const ms = ctx.events.parseDuration(dur);
+        if (ms === undefined) { await send(`Pakai: ${prefix}sewa add <7d/30d/1y/permanent>`); return; }
+        const doc = await ctx.events.setRent(jid, ms, ctx.senderAlt || ctx.sender);
+        await send(`🏠 Sewa grup aktif ${ms == null ? '*permanen*' : `sampai *${ctx.events.fmtDate(doc.rentUntil)}* (sisa ${ctx.events.fmtRemaining(doc.rentUntil - Date.now())})`}. Bot pamit keluar saat habis.`);
+        return;
+      }
+      if (sub === 'del') {
+        await ctx.events.clearRent(jid);
+        await send('🏠 Sewa grup dihapus (bot tidak keluar otomatis).');
+        return;
+      }
+      await send(`Pakai: ${prefix}sewa add <durasi> | ${prefix}sewa del | ${prefix}sewa cek`);
       return;
     }
 
@@ -51,7 +88,7 @@ export default {
         `👥 *${meta.subject}*`,
         meta.desc ? `📝 ${meta.desc.slice(0, 300)}` : null,
         `👤 Anggota: ${meta.size ?? meta.participants.length} • Admin: ${admins}`,
-        `🔗 Antilink: ${state.get(`antilink:${jid}`, false) ? 'ON' : 'OFF'} • Welcome: ${state.get(`welcome:${jid}`, false) ? 'ON' : 'OFF'}`,
+        `🔗 Antilink: ${state.get(`antilink:${jid}`, false) ? 'ON' : 'OFF'} • Welcome: ${state.get(`welcome:${jid}`, false) ? 'ON' : 'OFF'} • Goodbye: ${state.get(`goodbye:${jid}`, false) ? 'ON' : 'OFF'}`,
       ].filter(Boolean).join('\n'));
       return;
     }
@@ -85,16 +122,4 @@ export default {
       { mentions: [ctx.senderAlt || ctx.sender] });
   },
 
-  async onGroup(ctx) {
-    const { event, state, client } = ctx;
-    if (event.action !== 'add' || !event.groupJid) return;
-    if (!state.get(`welcome:${event.groupJid}`, false)) return;
-    const joined = (event.participants || []).filter((p) => p.jid || p.phoneJid);
-    if (!joined.length) return;
-    const mentions = joined.map((p) => p.phoneJid || p.jid);
-    const names = joined.map((p) => `@${numOf(p.phoneJid || p.jid)}`).join(' ');
-    await client.message.send(event.groupJid,
-      `👋 Selamat datang ${names}! Ketik ${ctx.prefix}help untuk lihat command bot.`,
-      { mentions });
-  },
 };

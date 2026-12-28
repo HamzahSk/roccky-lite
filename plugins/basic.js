@@ -1,4 +1,4 @@
-// commands: ping, menu, buttons, list, progress, help, album, poll, profile
+// commands: ping, menu, buttons, list, progress, help, album, poll, profile, cekprem, buyprem
 // category: basic
 // description: ping/menu/help/button/list/progress/album/poll/profile
 // Plugin eksternal tanpa import apa pun — helper dari ctx host, jadi file
@@ -9,7 +9,7 @@ const uptime = () => {
 };
 
 export default {
-  commands: ['ping', 'menu', 'buttons', 'list', 'progress', 'help', 'album', 'poll', 'profile'],
+  commands: ['ping', 'menu', 'buttons', 'list', 'progress', 'help', 'album', 'poll', 'profile', 'cekprem', 'buyprem'],
   category: 'basic',
   async run(ctx) {
     const { client, jid, command, text, state, ui, prefix } = ctx;
@@ -67,6 +67,24 @@ export default {
         `⭐ Premium: ${premium ? 'ya' : 'tidak'} • 🎟️ Limit: ${u.limit}`,
         `✨ XP ${u.xp} • Level ${u.level} • 💰 Money ${u.money}`,
         `⌨️ Command dipakai: ${u.commandCount}${u.banned ? ' • ⛔ banned' : ''}`,
+      ].join('\n'));
+    } else if (command === 'cekprem') {
+      const { id } = ctx.events.resolveTarget(ctx);
+      const target = id || ctx.senderAlt || ctx.sender || jid;
+      const u = await ctx.db.users.get(target);
+      const active = ctx.events.isPremiumUser(u);
+      await send(active
+        ? `⭐ @${target.split('@')[0]} premium ${u.premiumUntil ? `sampai *${ctx.events.fmtDate(u.premiumUntil)}* (sisa ${ctx.events.fmtRemaining(u.premiumUntil - Date.now())})` : '*permanen*'}.`
+        : `🌱 @${target.split('@')[0]} belum premium. Ketik ${prefix}buyprem untuk info.`,
+        { mentions: [target] });
+    } else if (command === 'buyprem') {
+      const info = await ctx.db.settings.get('premInfo', '');
+      const owner = ctx.config.owner;
+      await send([
+        '⭐ *Premium roccky-lite*',
+        info || 'Harga & paket tanya langsung ke owner ya.',
+        owner ? `Chat owner: https://wa.me/${owner}` : 'Owner belum diset di config bot.',
+        'Pembayaran manual: chat owner → bayar → premium diaktifkan owner.',
       ].join('\n'));
     } else if (command === 'album') {
       const urls = text.split(/\s+/).filter((u) => /^https?:\/\//.test(u)).slice(0, 10);

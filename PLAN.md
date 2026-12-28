@@ -178,3 +178,26 @@ roccky_bot ke sini sebelum spike lulus.
   ringan, tanpa change stream/transaksi/aggregation.
 - Command baru `.db` (owner) + `.profile`; `.stats` menampilkan mode
   database. Total 27 command. Skema + panduan Atlas di README/WISPBYTE.
+
+## v0.5.0 — events: anticall, welcome, expiry premium/sewa (2026-12-28)
+
+- Adaptasi pola RTXZY-MD (`_anticall`, `_expired` sewa, `_premium`,
+  addprem hari, setwelcome @user/@subject) + roccky_bot (rejectCall+
+  block, addprem stacking/permanen, buyprem manual wa.me), kode
+  ditulis ulang di `lib/events.js`. Dilewati demi ringan: welcome
+  canvas/gambar, antidelete (butuh simpan pesan), afk broadcast,
+  expired-check per pesan (diganti scheduler satu timer), limit
+  reset interval (diganti lazy per hari WIB saat touch).
+- Anticall default ON (owner/premium bebas), peringatan ter-throttle
+  + `privacy.blockUser`; zapo-js tidak punya rejectCall.
+- Welcome/goodbye template custom + batch join, intro saat bot
+  masuk, notifikasi promote/demote/subject/desc (`.groupevent`,
+  default OFF; welcome/goodbye default OFF konsisten skema lama).
+- Premium/sewa: add/del/list/cek/buyprem, stacking, permanen,
+  pengingat H-1, expiry otomatis (premium dicabut+notif; sewa =
+  pamit + `group.leaveGroup`). Scheduler scan `listExpiring` dari
+  mirror lokal, satu timer unref, recompute tiap perubahan.
+- Total 37 command. Dry-run: anticall block/owner-bebas/unblock,
+  welcome batch custom, goodbye, promote, addprem/cekprem/listprem/
+  buyprem, sewa add/cek, expiry premium+sewa deterministik (jam
+  palsu), bot-join intro.
