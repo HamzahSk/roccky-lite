@@ -2,10 +2,10 @@
 // Jalankan: bun test test/explore-maker.test.js
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { parseLrclibResults, parseNexraySpotify } from '../lib/scrapers-lite/explore.js';
+import { parseLrclibResults, parseNexraySpotify } from '../lib/net/scrapers/explore.js';
 import {
   MAKER_SPECS, REACTIONS, parseReaction, reactionPath, reactionUrl,
-} from '../lib/scrapers-lite/maker.js';
+} from '../lib/net/scrapers/maker.js';
 
 const fixture = (name) => JSON.parse(readFileSync(
   new URL(`./fixtures/explore-maker/${name}`, import.meta.url), 'utf8'));

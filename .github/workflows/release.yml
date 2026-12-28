@@ -31,22 +31,20 @@ jobs:
             --outfile dist/roccky-lite-linux-x64
           bun build index.js --compile --minify --target=bun-linux-arm64 \
             --outfile dist/roccky-lite-linux-arm64
-          cp -r plugins dist/plugins
-          mkdir -p dist/lib dist/data
-          cp lib/apis.js dist/lib/
-          cp -r lib/scrapers-lite dist/lib/
-          cp -r data/quiz dist/data/
+          # Paket eksternal di samping binary: plugins rekursif (flat +
+          # subfolder kategori), lib/** (di-import plugin/scraper saat
+          # runtime: net/apis, net/scrapers/**, core/errors+format),
+          # media/ (fallback thumbnail menu), data/ (kuis).
+          cp -r plugins lib media data dist/
           cp config.example.json dist/
-          cd dist && sha256sum roccky-lite-linux-x64 roccky-lite-linux-arm64 > SHA256SUMS.txt
+          tar -czf dist/roccky-lite-assets.tar.gz -C dist plugins lib media data config.example.json
+          cd dist && sha256sum roccky-lite-linux-x64 roccky-lite-linux-arm64 roccky-lite-assets.tar.gz > SHA256SUMS.txt
           ls -lh
       - name: Verifikasi binary x64 di folder bersih (tanpa node_modules)
         run: |
-          mkdir -p /tmp/clean/plugins /tmp/clean/lib /tmp/clean/data
+          mkdir -p /tmp/clean
           cp dist/roccky-lite-linux-x64 /tmp/clean/roccky-lite
-          cp plugins/*.js /tmp/clean/plugins/
-          cp lib/apis.js /tmp/clean/lib/
-          cp -r lib/scrapers-lite /tmp/clean/lib/
-          cp -r data/quiz /tmp/clean/data/
+          cp -r plugins lib media data /tmp/clean/
           cd /tmp/clean && ./roccky-lite --dry-run && ./roccky-lite --version
       - uses: actions/upload-artifact@v4
         with:
@@ -61,3 +59,4 @@ jobs:
             dist/roccky-lite-linux-arm64
             dist/SHA256SUMS.txt
             dist/config.example.json
+            dist/roccky-lite-assets.tar.gz

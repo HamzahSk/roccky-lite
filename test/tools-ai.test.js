@@ -2,10 +2,10 @@
 // Jalankan: bun test test/tools-ai.test.js
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { parseGtx, parseMyMemory } from '../plugins/tools.js';
-import { formatStalk } from '../plugins/tools-extra.js';
-import { generateImage, parseSongResult } from '../lib/scrapers-lite/ai.js';
-import { UPLOAD_ORDER, extractImages } from '../lib/scrapers-lite/tools.js';
+import { parseGtx, parseMyMemory } from '../plugins/tools/translate.js';
+import { formatStalk } from '../lib/core/tools-shared.js';
+import { generateImage, parseSongResult } from '../lib/net/scrapers/ai.js';
+import { UPLOAD_ORDER, extractImages } from '../lib/net/scrapers/tools.js';
 
 const fixture = (name) => JSON.parse(readFileSync(
   new URL(`./fixtures/tools-ai/${name}`, import.meta.url), 'utf8'));

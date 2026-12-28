@@ -28,15 +28,20 @@ API publik.
 | fun | `.math` `.tebak` `.jawab <jawaban>` |
 | owner | `.stats` `.reload` `.db` (khusus `OWNER_NUMBER`) |
 
-`.menu`/`.help` interaktif: kartu info user (status premium/free, limit,
-level/XP) + info bot (versi, total command, uptime, mode database),
-tombol All Menu/Profile/Premium, list kategori (tap kategori → list
-command → tap command → help command). Gambar header opsional: set
-`menuImage` di config.json atau env `MENU_IMAGE` (URL http/https);
-kosong = header teks. `.allmenu [kategori]` teks lengkap buat copy;
-`.command` list interaktif per kategori. Kategori porting: download, explore, maker, ai, quiz, admin,
-manage, user, tools-extra — detail + yang belum bisa ringan di
-[PORTING.md](PORTING.md).
+`.menu`/`.help` interaktif **satu pesan**: header thumbnail + info user
+(status premium/free, limit, level/XP) + info bot (versi, total command,
+uptime, mode database), tombol Profile/Premium, dan list (section Cepat:
+All Menu, Owner, Ping; section Kategori dari registry — tap kategori →
+list command → tap command → help command). Thumbnail header: default
+URL `https://raw.githubusercontent.com/HamzahSk/Aiyam-media/main/undefined/1754816025167.jpeg`;
+override lewat `menuImage` di config.json (URL http/https atau path
+lokal; kosong = header teks saja), env `MENU_IMAGE` menang atas config.
+URL/path gagal → fallback `media/profile.jpg` lokal → header teks;
+gambar >512 KB di-resize, descriptor upload di-cache (TTL 6 jam). `.allmenu [kategori]` teks lengkap buat copy;
+`.command` list interaktif per kategori. Kategori plugin (subfolder `plugins/<kategori>/`, satu file per fitur):
+main, download, explore, maker, tools, stalker, ai, quiz, group, admin,
+user, fun, media, owner — peta struktur di [ARCHITECTURE.md](ARCHITECTURE.md),
+detail porting + yang belum bisa ringan di [PORTING.md](PORTING.md).
 
 ## Database (MongoDB + fallback lokal)
 
@@ -92,7 +97,11 @@ Layout folder server:
 
 ```
 roccky-lite          <- binary (download dari Release, chmod +x)
-plugins/*.js         <- plugin eksternal, tambah/hapus file = tambah/hapus fitur
+plugins/             <- plugin eksternal rekursif: *.js flat dan/atau
+                        <kategori>/*.js (kategori = nama subfolder)
+lib/                 <- di-import plugin/scraper saat runtime (net/scrapers/** dll)
+media/               <- fallback thumbnail menu (profile.jpg)
+data/                <- data kuis
 config.json          <- {"phone":"628xxxxxxxxxx","owner":"628xxxxxxxxxx","prefix":"."}
 .auth/               <- session + state SQLite (dibuat otomatis, jangan dihapus)
 ```
@@ -100,13 +109,15 @@ config.json          <- {"phone":"628xxxxxxxxxx","owner":"628xxxxxxxxxx","prefix
 1. Download `roccky-lite-linux-x64` dari GitHub Release repo ini
    (panel ARM: `roccky-lite-linux-arm64`), upload, rename jadi
    `roccky-lite`, `chmod +x roccky-lite`.
-2. Upload folder `plugins/` dan `config.json` (dari
-   `config.example.json`), atau set env `BOT_PHONE` + `OWNER_NUMBER`.
+2. Upload `roccky-lite-assets.tar.gz` dari Release (isi `plugins/`,
+   `lib/`, `media/`, `data/`, `config.example.json`), ekstrak di samping
+   binary, buat `config.json` dari contohnya, atau set env
+   `BOT_PHONE` + `OWNER_NUMBER`.
 3. Startup command egg Bun: `./roccky-lite`
 4. Pairing code muncul di console → WhatsApp > Perangkat tertaut >
    Tautkan dengan nomor telepon.
-5. Update = ganti file binary saja; `plugins/`, `config.json`, `.auth/`
-   tidak disentuh, session tetap.
+5. Update = ganti binary + assets (`plugins/`/`lib/`/`media/`/`data/`);
+   `config.json` dan `.auth/` tidak disentuh, session tetap.
 
 ## Jalan dev (dari source)
 
@@ -119,7 +130,10 @@ bun run build:arm64        # compile binary linux-arm64 ke dist/
 
 ## Plugin eksternal (lazy)
 
-Taruh file `.js` di `plugins/`, hot-reload otomatis tanpa restart.
+Taruh file `.js` di `plugins/` (flat, kategori dari header
+`// category:`) atau `plugins/<kategori>/` (kategori = nama subfolder,
+menang atas header) — loader rekursif, hot-reload per file tanpa
+restart. Keduanya boleh campur selama transisi.
 Header di baris awal membuat plugin **lazy** — hanya kepalanya di-scan
 saat start, file di-import saat command/hook pertama dipakai:
 
@@ -146,7 +160,11 @@ text, state, db, events, ui, net, config, prefix, registry, host }`.
 `state` = key-value SQLite persisten (cache memori + prepared
 statement). `net` = `fetchJson/fetchText/fetchBytes/spool` dengan
 timeout + batas ukuran streaming (media ke `.auth/tmp/`, kirim dari
-path, wajib `cleanup()`). `ui` = button/list/poll/album/progress/react.
+path, wajib `cleanup()`). `ui` = button/list/poll/album/progress/react. Helper bersama:
+`ctx.fmt` (num/bytes/dur/uptime), `ctx.premiumGate(send)`,
+`ctx.isPremium()`/`ctx.isPremiumUser(u)`, `ctx.downloadMedia(opts)`,
+`ctx.quotedMessage()`/`ctx.mediaOf(msg)`/`ctx.unwrapMessage(msg)`,
+`ctx.registry.categories()` (kategori → commands untuk menu).
 
 ## Cek tanpa WhatsApp
 
@@ -166,7 +184,7 @@ ke layanan luar. Detail di [PLAN.md](PLAN.md).
 
 ## Audio & voice note (v0.6.2)
 
-Semua audio yang dikirim disiapkan `lib/audio.js`: kontainer di-sniff
+Semua audio yang dikirim disiapkan `lib/media/audio.js`: kontainer di-sniff
 dari magic bytes (content-type provider sering bohong — audio FB
 berlabel `video/mp4`), mimetype selalu akurat, durasi diisi dari
 metadata file/provider. Voice note wajib OGG/Opus di WhatsApp, jadi
@@ -183,7 +201,7 @@ Env: `FFMPEG_PATH` (binary sendiri), `LITE_FFMPEG=off` (tanpa unduh).
 
 ## Events (v0.5.0)
 
-Adaptasi pola RTXZY-MD/roccky_bot, ditulis ulang ringan (`lib/events.js`,
+Adaptasi pola RTXZY-MD/roccky_bot, ditulis ulang ringan (`lib/events/events.js`,
 scheduler expiry satu timer tanpa polling):
 
 - **Anticall** (default **ON**): panggilan masuk → peringatan teks

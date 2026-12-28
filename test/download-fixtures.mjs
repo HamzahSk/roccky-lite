@@ -11,7 +11,7 @@ import {
   parseFxtwitter, cleanPin, parseRedditEmbed, parseMediafire,
   parseNexraySpotify, parseTeraboxList, parseHubStatus, parseY2mateToken,
   parseYtPlaylist, parseDurationText, videy,
-} from '../lib/scrapers-lite/download.js';
+} from '../lib/net/scrapers/download/index.js';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'download');
 const json = (name) => JSON.parse(readFileSync(join(dir, name), 'utf8'));

@@ -16,15 +16,15 @@ fallback teks, tidak menggagalkan fitur. Nol dependensi baru.
 
 | Batch | File | Isi |
 |---|---|---|
-| download+explore | `plugins/download.js`, `plugins/explore.js`, `lib/scrapers-lite/{download,explore}.js` | 45 command: TikTok/IG/FB/X/YT/Spotify/Pinterest/dll + search/list |
-| maker | `plugins/maker.js`, `lib/scrapers-lite/maker.js` | 59: attp/ttp/brat/fake-*/qc/reaction 30/tviral katalog |
-| tools | `plugins/tools-extra.js`, `lib/scrapers-lite/tools.js` | 32: ocr/hd/removebg/ssweb/stalk/tourl/dll |
-| ai | `plugins/ai.js`, `lib/scrapers-lite/ai.js` | 36: AI image, Mindgrasp 15 tool, suno, nanobanana, 13 alias gateway |
-| quiz+user | `plugins/quiz.js`, `plugins/user.js`, `data/quiz/*.json` | 97: 18 kuis+clue/skip, afk/claim/daftar/allmenu/dll |
+| download+explore | `plugins/download/*.js`, `plugins/explore/*.js`, `lib/net/scrapers/{download,explore}.js` | 45 command: TikTok/IG/FB/X/YT/Spotify/Pinterest/dll + search/list |
+| maker | `plugins/maker/*.js`, `lib/net/scrapers/maker.js` | 59: attp/ttp/brat/fake-*/qc/reaction 30/tviral katalog |
+| tools | `plugins/tools/*.js` + `plugins/stalker/*.js`, `lib/net/scrapers/tools.js` | 32: ocr/hd/removebg/ssweb/stalk/tourl/dll |
+| ai | `plugins/ai/*.js`, `lib/net/scrapers/ai.js` | 36: AI image, Mindgrasp 15 tool, suno, nanobanana, 13 alias gateway |
+| quiz+user | `plugins/quiz/quiz.js`, `plugins/user/*.js`, `data/quiz/*.json` | 97: 18 kuis+clue/skip, afk/claim/daftar/allmenu/dll |
 | admin+manage | `plugins/admin.js`, `plugins/manage.js` | 75: moderasi grup, broadcast, partner/channel |
-| fondasi | `lib/interactive.js`, `lib/apis.js`, `plugins/media.js` | card/list/media VN-PTV-doc, API publik bersama |
+| fondasi | `lib/media/interactive.js`, `lib/net/apis.js`, `plugins/media/*.js` | card/list/media VN-PTV-doc, API publik bersama |
 
-Deploy wajib menyertakan `plugins/` + `lib/apis.js` + `lib/scrapers-lite/`
+Deploy wajib menyertakan `plugins/` + `lib/` + `media/` + `data/`
 + `data/quiz/` di samping binary (release workflow sudah begitu); mode
 source Wispbyte otomatis via git.
 
@@ -76,7 +76,7 @@ colorize, removewm, blurface, emojimix, ocr (429).
 Akar masalah request (dibandingkan byte-per-byte vs roccky_bot):
 UA default lite lama `roccky-lite/0.3` dikenali bot-check, tidak ada
 POST/cookie-jar di transport, cap 512 KB + timeout 10 dtk memotong
-respons sah. `lib/net.js` sekarang: UA browser + Accept-Language id,
+respons sah. `lib/net/transport.js` sekarang: UA browser + Accept-Language id,
 `postForm/postJson`, `session()` cookie jar per-alur (termasuk antar
 redirect, tidak lintas origin), spool berheader, redirect 5x dengan
 transisi method fetch-spec; default cap 2 MB / timeout 20 dtk.
@@ -113,8 +113,8 @@ content-type `video/mp4` yang diteruskan sebagai mimetype audio.
 `.tovn` meneruskan mimetype asal (MP3 sebagai VN), seconds sering
 kosong (ytmp3/play), waveform tidak pernah diisi.
 
-Perbaikan terpusat di `sendMedia` (`lib/interactive.js`) +
-`lib/audio.js`, menutup semua jalur (.vn/.audio/.dl, ttmp3/ttvn,
+Perbaikan terpusat di `sendMedia` (`lib/media/interactive.js`) +
+`lib/media/audio.js`, menutup semua jalur (.vn/.audio/.dl, ttmp3/ttvn,
 fbmp3/fbvn, doump3/douvn, ytmp3, spotify/spotplay, play, meloboom,
 ttphoto music, suno, tovn): sniff magic bytes (mp3/m4a/ogg-opus/
 ogg/wav/webm/flac/aac), mimetype akurat, seconds dari Xing/mvhd/

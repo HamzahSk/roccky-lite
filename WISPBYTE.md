@@ -172,8 +172,8 @@ lalu pertimbangkan mode binary (dry-run binary RSS 57 MB).
 
 ## v0.6.0 — porting fitur
 
-Deploy source otomatis menyertakan `plugins/`, `lib/scrapers-lite/`, dan
-`data/quiz/`. `features.hooksAllMessages` default ON (moderasi/afk/quiz
+Deploy source otomatis menyertakan `plugins/` (rekursif), `lib/`
+(per domain: core/net/data/media/events/dev), `media/`, dan `data/`. `features.hooksAllMessages` default ON (moderasi/afk/quiz
 reply); set `false` di config.json bila ingin jalur tercepat. Alias AI
 text-gen aktif bila env `AI_GATEWAY_KEY` diset (jangan kirim key di chat).
 Provider publik bisa menolak IP panel — error dijawab jujur di chat.
