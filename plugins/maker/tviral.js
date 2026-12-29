@@ -118,18 +118,35 @@ async function runTviral(ctx) {
       `🌐 Buka editor Template Viral: ${d.editorUrl}`);
     return lines.join('\n');
   };
-  const detailCard = (d) => ui.sendCard(client, jid, {
-    title: '🔥 Template Viral',
-    body: detailBody(d),
-    footer: tvAppLabel(d.app),
-    thumbnailUrl: d.cover,
-    net,
-    buttons: [
-      { text: '▶️ Preview', id: `${prefix}tviral preview ${d.id}` },
-      { text: '🎬 Panduan render', id: `${prefix}tviral render ${d.id}` },
-      { text: '🔀 Terkait', id: `${prefix}tviral terkait ${d.id}` },
-    ],
-  });
+  // Kartu detail gagal apa pun -> cover+caption, lalu teks detail.
+  // (2026-12-29 kartu ini tampil "unsupported" di HP user; header
+  // kini dinormalisasi di lib/media/thumbnail.js, fallback ini
+  // pengaman terakhir agar detail tetap sampai.)
+  const detailFallback = async (d) => {
+    let spool;
+    try {
+      spool = await net.spool(d.cover, { maxBytes: mediaCap(ctx, 16 * 1048576), timeoutMs: 30_000 });
+      await ui.sendMedia(client, jid, {
+        type: 'image', media: spool.path, mimetype: 'image/jpeg', caption: detailBody(d),
+      });
+    } catch { await send(detailBody(d)); } finally { spool?.cleanup(); }
+  };
+  const detailCard = async (d) => {
+    try {
+      await ui.sendCard(client, jid, {
+        title: '🔥 Template Viral',
+        body: detailBody(d),
+        footer: tvAppLabel(d.app),
+        thumbnailUrl: d.cover,
+        net, home: ctx.host?.home,
+        buttons: [
+          { text: '▶️ Preview', id: `${prefix}tviral preview ${d.id}` },
+          { text: '🎬 Panduan render', id: `${prefix}tviral render ${d.id}` },
+          { text: '🔀 Terkait', id: `${prefix}tviral terkait ${d.id}` },
+        ],
+      });
+    } catch { await detailFallback(d); }
+  };
 
   if (['menu', 'help', 'bantuan', 'cara'].includes(sub)) {
     await ui.sendButtons(client, jid, {
@@ -299,7 +316,7 @@ async function runTviral(ctx) {
     ].filter((line) => line != null).join('\n');
     await ui.sendCard(client, jid, {
       title: strong ? '🎬 Render CapCut' : '🎬 Panduan render', body, footer: tvAppLabel(data.app),
-      thumbnailUrl: data.cover, net,
+      thumbnailUrl: data.cover, net, home: ctx.host?.home,
       buttons: [
         ...(strong ? [{ text: '▶️ Render CapCut', id: `${prefix}capcut render ${match.candidate.id}` }] : []),
         { text: '▶️ Preview', id: `${prefix}tviral preview ${data.id}` },
