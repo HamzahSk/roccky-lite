@@ -11,15 +11,15 @@ import { join } from 'node:path';
 import {
   assertCapcutMediaUrl, capcutDetail, capcutDownloadNoWatermark,
   capcutHostAllowed, capcutLogin, capcutParseCookies, capcutRegisterSendCode,
-  capcutRender, capcutSearch, capcutStalkCreator, createCapcutApi,
+  capcutRender, capcutSearch, capcutStalkCreator, capcutTemplateSlots, createCapcutApi,
 } from '../lib/net/scrapers/capcut.js';
 import { gptmailCreateInbox, gptmailWaitForCode } from '../lib/net/scrapers/gptmail.js';
 import { pickTvCapcutMatch } from '../lib/net/scrapers/maker.js';
 import { createJobs } from '../lib/data/jobs.js';
 import { createSessions } from '../lib/data/session.js';
 import plugin, {
-  _resetCapcutForTest, _capcutStateForTest, parseCapcutCommand,
-  recoverCapcutJobs, whenCapcutIdle,
+  _resetCapcutForTest, _capcutStateForTest, capcutPhotoSlots, formatCapcutDetail,
+  parseCapcutCommand, recoverCapcutJobs, whenCapcutIdle,
 } from '../plugins/maker/capcut.js';
 import tviralPlugin from '../plugins/maker/tviral.js';
 import { encodeStickerAudioUnknown, mediaMessage } from '../lib/media/interactive.js';
@@ -303,7 +303,7 @@ test('GPTMail: inbox + OTP kontekstual; ambigu timeout tidak ditebak', async () 
 });
 
 // --- Render scraper mock penuh ------------------------------------------
-function renderNet({ uploadHost = 'imagex-1.tosv.com', pollStatuses = [0, 1] } = {}) {
+function renderNet({ uploadHost = 'imagex-1.tosv.com', pollStatuses = [0, 1], item = null } = {}) {
   let prepareCount = 0;
   let pollCount = 0;
   return mockNet((url, opts) => {
@@ -311,7 +311,7 @@ function renderNet({ uploadHost = 'imagex-1.tosv.com', pollStatuses = [0, 1] } =
       return signed({ workspace_infos: [{ workspace_id: 'ws1', space_id: 'sp1' }] });
     }
     if (url.includes('cc_web/replicate/multi_get_templates')) {
-      return signed({ templates: [ccWebItem()] });
+      return signed({ templates: [item || ccWebItem()] });
     }
     if (url.includes('prepare_upload_cloud')) {
       prepareCount += 1;
@@ -791,6 +791,145 @@ test('tviral CapCut: match kuat non-Pro tombol render, lemah/Pro fallback', asyn
   await tviralPlugin.run(proOnly.ctx);
   assert.ok(!JSON.stringify(proOnly.sent).includes(`.capcut render ${TID}`));
   assert.match(JSON.stringify(proOnly.sent), /capcut cari/);
+});
+
+// Reproduksi live 2026-12-29: sesi "BILA KAU RINDU TATAP" menampilkan
+// slot 1/1, gas -> render menolak "0 slot foto yang bisa diganti".
+// Penyebab: plugin memaksa slot minimal 1 (detail 0/null jadi 1) dan
+// parser detail vs render beda fallback. Sekarang satu parser.
+const itemWithDraft = (draft) => ccWebItem({
+  draft_parse_info: {
+    TotalDraft: { Draft: JSON.stringify(draft) },
+    FileInfo: JSON.stringify([{ Path: 'video/old1.jpg', Storage: { Uri: 'tos://asset1', Encryption: { SourceMd5: 'md5template' } } }]),
+  },
+});
+const draftOf = (videos, mutable) => ({
+  id: 'draft-1', canvas_config: { width: 1080, height: 1920 },
+  materials: { videos, texts: [] },
+  ...(mutable ? { mutable_config: { mutable_materials: mutable } } : {}),
+  tracks: [],
+});
+const detailNet = (item) => mockNet((url) => {
+  if (url.includes('/template-detail/')) return htmlRes(detailHtml({ title: 'BILA KAU RINDU TATAP' }));
+  if (url.includes('multi_get_templates')) return signed({ templates: [item] });
+  return null;
+});
+
+test('slot: satu parser detail/render untuk bentuk metadata menyimpang', async () => {
+  // Mutable hanya material video (foto diam ditandai video): slot
+  // mutable = bisa diganti, hitung 1 slot foto, bukan 0.
+  const videoOnly = await capcutDetail(detailNet(itemWithDraft(draftOf(
+    [{ id: 'v1', type: 'video', path: 'video/clip.mp4' }], [{ id: 'v1' }]))), TID);
+  assert.equal(videoOnly.photoSlots, 1);
+  assert.equal(videoOnly.videoSlots, 0);
+  // Type bukan photo tapi berkas gambar.
+  const stillImage = await capcutDetail(detailNet(itemWithDraft(draftOf(
+    [{ id: 'v1', type: 'video', path: 'video/foto.jpg' }], [{ id: 'v1' }]))), TID);
+  assert.equal(stillImage.photoSlots, 1);
+  // Id mutable basi tidak cocok, draft punya material foto.
+  const staleId = await capcutDetail(detailNet(itemWithDraft(draftOf(
+    [{ id: 'v1', type: 'photo', path: 'old1.jpg' }], [{ id: 'id-basi' }]))), TID);
+  assert.equal(staleId.photoSlots, 1);
+  // Tanpa mutable dan hanya material video: pasti 0, bukan null/1.
+  const noSlot = await capcutDetail(detailNet(itemWithDraft(draftOf(
+    [{ id: 'v1', type: 'video', path: 'video/clip.mp4' }], null))), TID);
+  assert.equal(noSlot.photoSlots, 0);
+  assert.equal(capcutPhotoSlots(noSlot), 0, 'slot 0 tidak dipaksa jadi 1');
+  assert.match(formatCapcutDetail(noSlot, '.'), /tidak punya slot foto yang bisa diganti/);
+  assert.ok(!formatCapcutDetail(noSlot, '.').includes('capcut render'));
+  // Draft tidak terbaca: tidak diketahui (null), bukan karangan.
+  const unknown = await capcutDetail(detailNet(ccWebItem({ draft_parse_info: undefined })), TID);
+  assert.equal(unknown.photoSlots, null);
+  assert.equal(capcutPhotoSlots(unknown), null);
+  assert.match(formatCapcutDetail(unknown, '.'), /Slot foto: \*belum diketahui\*/);
+  // Verifikasi plane render memakai parser yang sama.
+  const verified = await capcutTemplateSlots(
+    detailNet(itemWithDraft(draftOf([{ id: 'v1', type: 'video', path: 'video/clip.mp4' }], [{ id: 'v1' }]))),
+    SESSION, TID);
+  assert.equal(verified.photoSlots, 1);
+  assert.equal(verified.free, true);
+});
+
+test('render: slot mutable bertipe video bisa dipasangi foto; 0 slot ditolak sebelum upload', async () => {
+  const net = renderNet({
+    item: itemWithDraft(draftOf(
+      [{ id: 'v1', type: 'video', path: 'video/clip.mp4' }], [{ id: 'v1', cover_path: 'video/clip.mp4' }])),
+  });
+  const result = await capcutRender(net, SESSION, {
+    templateId: TID,
+    images: [{ buffer: JPEG, filename: 'foto-1.jpg' }],
+    workspaceId: 'ws1', spaceId: 'sp1', pollIntervalMs: 1, pollTimeoutMs: 5000,
+  });
+  assert.equal(result.taskId, 'task-1');
+  result.video.cleanup();
+  const saveCall = net.calls.find((c) => c.url.includes('video_draft/save'));
+  const savedDraft = JSON.parse(JSON.parse(saveCall.opts.body).template_data);
+  assert.equal(savedDraft.materials.videos[0].type, 'photo', 'material slot jadi foto user');
+  assert.match(savedDraft.materials.videos[0].path, /foto-1\.jpg/);
+
+  const zeroNet = renderNet({
+    item: itemWithDraft(draftOf([{ id: 'v1', type: 'video', path: 'video/clip.mp4' }], null)),
+  });
+  await assert.rejects(capcutRender(zeroNet, SESSION, {
+    templateId: TID,
+    images: [{ buffer: JPEG, filename: 'foto-1.jpg' }],
+    workspaceId: 'ws1', spaceId: 'sp1', pollIntervalMs: 1,
+  }), /tidak punya slot foto yang bisa diganti/);
+  assert.ok(!zeroNet.calls.some((c) => c.url.includes('prepare_upload_cloud')),
+    'ditolak sebelum upload foto apa pun');
+});
+
+test('plugin: slot 0/tidak pasti ditolak sebelum kumpul foto + refund; terverifikasi 1 jalan', async () => {
+  // Detail pasti 0: tidak ada sesi, limit utuh.
+  _resetCapcutForTest();
+  const zero = mockCtx({
+    premium: true,
+    deps: { api: { capcutDetail: async () => ({ ...detailFree, title: 'BILA KAU RINDU TATAP', photoSlots: 0 }) } },
+    text: `render ${TID}`,
+  });
+  seedAccount(zero.ctx);
+  await plugin.run(zero.ctx);
+  assert.match(textOf(zero.sent), /tidak punya slot foto yang bisa diganti/);
+  assert.equal(zero.users.get(zero.ctx.sender).limit, 10);
+  assert.equal(_capcutStateForTest().sessions.size, 0);
+
+  // Detail tidak tahu slot, verifikasi plane render bilang 0.
+  _resetCapcutForTest();
+  const unknownZero = mockCtx({
+    premium: true,
+    deps: {
+      api: {
+        capcutDetail: async () => ({ ...detailFree, photoSlots: null, free: null, premium: null }),
+        capcutTemplateSlots: async () => ({ id: TID, photoSlots: 0, videoSlots: 1, textSlots: 0, free: true, premium: false }),
+      },
+    },
+    text: `render ${TID}`,
+  });
+  seedAccount(unknownZero.ctx);
+  await plugin.run(unknownZero.ctx);
+  assert.match(textOf(unknownZero.sent), /tidak punya slot foto yang bisa diganti/);
+  assert.equal(unknownZero.users.get(unknownZero.ctx.sender).limit, 10);
+  assert.equal(_capcutStateForTest().sessions.size, 0);
+
+  // Detail tidak tahu slot, verifikasi bilang 1: sesi jalan 0/1.
+  _resetCapcutForTest();
+  const unknownOne = mockCtx({
+    premium: true,
+    deps: {
+      api: {
+        capcutDetail: async () => ({ ...detailFree, photoSlots: null, free: null, premium: null }),
+        capcutTemplateSlots: async () => ({ id: TID, photoSlots: 1, videoSlots: 0, textSlots: 0, free: true, premium: false }),
+      },
+    },
+    text: `render ${TID}`,
+  });
+  seedAccount(unknownOne.ctx);
+  await plugin.run(unknownOne.ctx);
+  assert.match(textOf(unknownOne.sent), /0\/1 terpasang/);
+  assert.equal(unknownOne.users.get(unknownOne.ctx.sender).limit, 7);
+  assert.equal(_capcutStateForTest().sessions.size, 1);
+  await plugin.run({ ...unknownOne.ctx, text: 'batal' });
+  assert.equal(unknownOne.users.get(unknownOne.ctx.sender).limit, 10);
 });
 
 test('audiosticker: payload unknown field26 + isAnimated + attempts RTXZY', () => {

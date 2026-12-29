@@ -96,10 +96,17 @@ const creatorIdOf = (detail) =>
 export const isCapcutPro = (detail) => detail?.premium === true || detail?.free === false;
 export const capcutStatusLabel = (detail) =>
   (isCapcutPro(detail) ? '👑 Pro' : detail?.free === true ? '🆓 Gratis' : '❔ Status belum diketahui');
+// Slot foto apa adanya dari metadata: 0 = pasti tidak ada slot yang
+// bisa diganti, null = tidak diketahui. JANGAN dipaksa minimal 1 —
+// itu penyebab live 2026-12-29: sesi menampilkan 1/1, render lalu
+// menolak "0 slot". Sesi render hanya dimulai bila slot >= 1 pasti.
 export const capcutPhotoSlots = (detail) => {
   const slots = num(detail?.photoSlots);
-  return Math.min(MAX_PHOTOS, Math.max(1, slots == null ? 1 : Math.round(slots)));
+  return slots == null ? null : Math.min(MAX_PHOTOS, Math.max(0, Math.round(slots)));
 };
+// Kebutuhan foto sesi yang SUDAH berjalan (termasuk recovery job lama
+// yang detailnya mungkin belum membawa slot pasti).
+const sessionNeeded = (detail) => capcutPhotoSlots(detail) || 1;
 
 const templateLine = (item, index, prefix) => [
   `${index + 1}. *${item.title || 'Tanpa judul'}* ${capcutStatusLabel(item)}`,
@@ -127,7 +134,8 @@ export const formatCapcutDetail = (detail, prefix) => {
   if (duration) lines.push(`⏱️ Durasi: ${duration}`);
   const ratio = detail.ratio || (detail.width && detail.height ? `${detail.width}×${detail.height}` : null);
   if (ratio) lines.push(`📐 Rasio/resolusi: ${ratio}`);
-  lines.push(`🖼️ Slot foto: *${capcutPhotoSlots(detail)}*`
+  const photoSlots = capcutPhotoSlots(detail);
+  lines.push(`🖼️ Slot foto: *${photoSlots == null ? 'belum diketahui' : photoSlots}*`
     + (num(detail.videoSlots) ? ` • slot video: ${detail.videoSlots}` : '')
     + (num(detail.textSlots) ? ` • slot teks: ${detail.textSlots}` : ''));
   const stats = [
@@ -144,7 +152,11 @@ export const formatCapcutDetail = (detail, prefix) => {
     if (detail.free !== true) {
       lines.push('❔ Status gratis/Pro belum diketahui dari API; dicek ulang sebelum render/download dan ditolak bila ternyata Pro.');
     }
-    lines.push(`▶️ Render (premium): ${prefix}capcut render ${detail.id}`);
+    if (photoSlots === 0) {
+      lines.push('🚫 Template ini tidak punya slot foto yang bisa diganti, jadi render foto tidak tersedia. Pilih template lain untuk render.');
+    } else {
+      lines.push(`▶️ Render (premium): ${prefix}capcut render ${detail.id}`);
+    }
     lines.push(`⬇️ Download tanpa watermark: ${prefix}capcut download ${detail.id}`);
   }
   const creatorId = creatorIdOf(detail);
@@ -154,7 +166,7 @@ export const formatCapcutDetail = (detail, prefix) => {
 
 export const formatCapcutSessionCard = (session) => {
   const { detail, prefix } = session;
-  const needed = capcutPhotoSlots(detail);
+  const needed = sessionNeeded(detail);
   const lines = [
     '⌜ ᴄᴀᴘᴄᴜᴛ - ᴘᴀsᴀɴɢ ғᴏᴛᴏ ⌟',
     `> ◦  ᴛᴇᴍᴘʟᴀᴛᴇ : *${detail.title || 'Template CapCut'}*`,
@@ -711,7 +723,7 @@ const uploadPhoto = (ctx, bytes, mimetype) => (depsOf(ctx).uploadMedia
 
 async function acceptPhoto(session, ctx, { quotedOnly = false } = {}) {
   const send = (text) => sendTo(ctx, session.chat, text);
-  const needed = capcutPhotoSlots(session.detail);
+  const needed = sessionNeeded(session.detail);
   if (session.photos.length >= needed) {
     await send(`Slot foto sudah penuh (${needed}/${needed}). Ketik *gas* untuk mulai render.`);
     return false;
@@ -1191,7 +1203,9 @@ async function detailTemplate(ctx, input) {
     if (!detail?.id) { await sendTo(ctx, ctx.jid, '❌ Template tidak ditemukan. Cek id/url-nya.'); return; }
     const buttons = [];
     if (!isCapcutPro(detail)) {
-      buttons.push({ text: '▶️ Render (premium)', id: `${prefix}capcut render ${detail.id}` });
+      if (capcutPhotoSlots(detail) !== 0) {
+        buttons.push({ text: '▶️ Render (premium)', id: `${prefix}capcut render ${detail.id}` });
+      }
       buttons.push({ text: '⬇️ Download', id: `${prefix}capcut download ${detail.id}` });
     }
     const creatorId = creatorIdOf(detail);
@@ -1365,6 +1379,36 @@ async function startRenderSession(ctx, userId, tier, input) {
     ].join('\n'));
     return;
   }
+  // Slot foto harus pasti >= 1 SEBELUM kumpul foto (semua jalur masuk
+  // sesi lewat sini: .capcut render, tombol detail, .tviral match).
+  // Detail anonim tidak tahu slot -> verifikasi ke plane render SG
+  // dengan akun user; tetap tidak pasti/0 -> tolak jujur + refund,
+  // jangan kumpul foto yang ujungnya ditolak render.
+  if (capcutPhotoSlots(detail) == null) {
+    try {
+      const verified = await apiOf(ctx).capcutTemplateSlots(account.cookies, detail.id);
+      detail = {
+        ...detail,
+        photoSlots: verified.photoSlots, videoSlots: verified.videoSlots,
+        textSlots: verified.textSlots, free: verified.free, premium: verified.premium,
+      };
+    } catch (error) {
+      await reservation.refund();
+      console.error('[lite] capcut verifikasi slot gagal:', error.message);
+      await sendTo(ctx, ctx.jid,
+        `❌ Slot foto template *${detail.title || detail.id}* tidak dapat dipastikan dari metadata CapCut (${error.message}), jadi sesi render tidak dimulai. Coba lagi sebentar atau pilih template lain: ${prefix}capcut cari <kata>. Limit tidak terpotong.`);
+      return;
+    }
+  }
+  if (!capcutPhotoSlots(detail)) {
+    await reservation.refund();
+    await sendTo(ctx, ctx.jid, [
+      `🚫 Template *${detail.title || detail.id}* tidak punya slot foto yang bisa diganti${capcutPhotoSlots(detail) == null ? ' yang dapat dipastikan' : ''}, jadi render foto tidak bisa dimulai — ditolak sebelum kumpul foto.`,
+      `Cari template lain: ${prefix}capcut cari <kata>`,
+      'Limit tidak terpotong.',
+    ].join('\n'));
+    return;
+  }
   const session = {
     userId, chat: ctx.jid, ctx, prefix, tier,
     config: capcutConfig(ctx.config.capcut),
@@ -1452,7 +1496,7 @@ async function resumeJob(job, ctx) {
   try {
     if (phase === 'collecting') {
       await sendTo(ctx, session.chat,
-        `🔄 Bot sempat restart; sesi render CapCut *${session.detail.title || ''}* dilanjutkan. Foto ter-upload: ${session.photos.length}/${capcutPhotoSlots(session.detail)}. Kirim foto lagi atau ketik *gas*.`);
+        `🔄 Bot sempat restart; sesi render CapCut *${session.detail.title || ''}* dilanjutkan. Foto ter-upload: ${session.photos.length}/${sessionNeeded(session.detail)}. Kirim foto lagi atau ketik *gas*.`);
       armExpiry(session);
       await promptPhotos(session);
     } else if (phase === 'queued' || phase === 'rendering') {
@@ -1558,7 +1602,7 @@ async function run(ctx) {
   if (sub === 'status') {
     if (!existing) { await sendTo(ctx, ctx.jid, `Tidak ada sesi render CapCut aktif. Mulai dengan ${prefix}capcut render <id/url>.`); return; }
     const stateText = {
-      collecting: `menunggu foto (${existing.photos.length}/${capcutPhotoSlots(existing.detail)})`,
+      collecting: `menunggu foto (${existing.photos.length}/${sessionNeeded(existing.detail)})`,
       queued: `antre render ke-${renderQueue.indexOf(existing) + 1} dari ${renderQueue.length}`,
       rendering: 'sedang render di CapCut',
     }[existing.state] || existing.state;
