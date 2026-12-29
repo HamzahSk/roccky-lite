@@ -27,7 +27,7 @@ import { createEvents } from './lib/events/events.js';
 import { createNet } from './lib/net/transport.js';
 import * as ui from './lib/media/interactive.js';
 
-const VERSION = '0.12.1';
+const VERSION = '0.12.2';
 const HOME = liteHome();
 const config = loadConfig(HOME);
 const DRY = process.argv.includes('--dry-run');

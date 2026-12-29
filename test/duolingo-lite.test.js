@@ -12,6 +12,8 @@ import {
   getDuolingoProfile, getDuolingoActivePathNode, startDuolingoSession,
   startDuolingoPathSession, submitDuolingoSession,
   loginDuolingoWithPassword, DUOLINGO_PATH_RESPONSE_LIMIT,
+  DUOLINGO_PATH_CHALLENGE_TYPES, DUOLINGO_SESSION_FIELDS,
+  sanitizeDuolingoErrorBody,
 } from '../lib/net/scrapers/duolingo.js';
 import { createDuolingoPlugin } from '../plugins/tools/duolingo.js';
 import { clearLearnSessions } from '../lib/core/learn-shared.js';
@@ -36,9 +38,12 @@ const profileFixture = {
   hasPlus: false, lingots: 138, gems: 8707,
 };
 
-const pathFixture = (levelOverrides = {}) => ({
+const pathFixture = (levelOverrides = {}, courseOverrides = {}) => ({
   totalXp: 113822,
   currentCourse: {
+    id: 'DUOLINGO_EN_TL', learningLanguage: 'en', fromLanguage: 'tl',
+    title: 'Inggris',
+    ...courseOverrides,
     pathSectioned: Array.from({ length: 9 }, (_, section) => ({
       units: [{
         levels: section === 0 ? [
@@ -104,6 +109,22 @@ function mockNet(handler) {
   };
   const net = {
     calls,
+    // requestRaw pola transport lite asli: tidak throw pada HTTP
+    // >=400, body error ikut kembali (bounded di transport asli).
+    async requestRaw(url, opts = {}) {
+      const call = {
+        url: String(url), method: opts.method || 'GET',
+        headers: opts.headers || {}, maxBytes: opts.maxBytes,
+        body: opts.body != null ? JSON.parse(opts.body) : null,
+      };
+      calls.push(call);
+      const out = await handler(call);
+      const bytes = Buffer.from(out?.text ?? JSON.stringify(out?.json ?? {}));
+      return {
+        bytes, buffer: bytes, contentType: 'application/json',
+        status: out?.status ?? 200, headers: new Headers(),
+      };
+    },
     async fetchBytes(url, opts = {}) {
       const out = await respond(url, opts);
       return {
@@ -163,7 +184,7 @@ describe('profil + cap respons', () => {
     expect(net.calls[0].maxBytes).toBe(2 * 1024 * 1024);
     expect(net.calls[1].maxBytes).toBe(DUOLINGO_PATH_RESPONSE_LIMIT);
     expect(DUOLINGO_PATH_RESPONSE_LIMIT).toBe(16 * 1024 * 1024);
-    expect(net.calls[1].url).toContain('fields=totalXp,currentCourse{pathSectioned{units{levels{id,state,finishedSessions,totalSessions,debugName,type,subtype,hasLevelReview,pathLevelMetadata}}}}');
+    expect(net.calls[1].url).toContain('fields=totalXp,currentCourse{id,learningLanguage,fromLanguage,title,pathSectioned{units{levels{id,state,finishedSessions,totalSessions,debugName,type,subtype,hasLevelReview,pathLevelMetadata,pathLevelClientData}}}}');
     expect(net.calls[1].headers.cookie).toContain('jwt_token=');
     expect(active.node.id).toBe('level-aktif-1');
     // Hanya node aktif disimpan, bukan seluruh path.
@@ -189,8 +210,24 @@ describe('node aktif pathSectioned + tipe sesi', () => {
     const body = buildDuolingoPathSessionRequest(node, { fromLanguage: 'tl', learningLanguage: 'en' });
     expect(body.type).toBe('LESSON');
     expect(body.levelSessionIndex).toBe(3);
-    expect(body.challengeTypes).toContain('match');
-    expect(body.challengeTypes).not.toContain('speak');
+    // levelIndex = indeks level dalam unit (posisi 1, sesudah level
+    // selesai), BUKAN "Level 0" dari debugName.
+    expect(node.levelIndex).toBe(1);
+    expect(body.levelIndex).toBe(1);
+    // SESSION_PAYLOAD duobot persis: 50 tipe, tanpa pathLevelId.
+    expect(body.challengeTypes).toEqual(DUOLINGO_PATH_CHALLENGE_TYPES);
+    expect(body.challengeTypes.length).toBe(50);
+    expect(body.challengeTypes).toContain('speak');
+    expect(body.challengeTypes).not.toContain('typeComplete');
+    expect(body.pathLevelId).toBeUndefined();
+    expect(body.pathLevelSpecifics).toBeUndefined();
+    expect(body.zhTw).toBe(false);
+    expect(body.isResurrectedShorterLesson).toBe(false);
+    // Varian minimal: hanya tipe yang bot bisa nilai.
+    const minimal = buildDuolingoPathSessionRequest(node,
+      { fromLanguage: 'tl', learningLanguage: 'en' },
+      { challengeTypes: ['select', 'match'] });
+    expect(minimal.challengeTypes).toEqual(['select', 'match']);
   });
   test('LEVEL_REVIEW sesi terakhir, LEXEME_PRACTICE, UNIT_REVIEW', () => {
     const { node } = normalizeDuolingoActivePathNode(pathFixture());
@@ -211,18 +248,161 @@ describe('node aktif pathSectioned + tipe sesi', () => {
     }
     expect(normalizeDuolingoActivePathNode({}).node).toBeNull();
   });
-  test('POST www ditolak 4xx -> fallback android Bearer tanpa cookie', async () => {
+  test('start persis duobot: android dulu (fields+Duodroid), 400 -> www', async () => {
     const { node } = normalizeDuolingoActivePathNode(pathFixture());
-    const net = mockNet((call) => (call.url.startsWith('https://www.duolingo.com')
-      ? { status: 400 } : { json: sessionFixture() }));
+    const net = mockNet((call) => (net.calls.length === 1
+      ? { status: 400, json: { error: 'bad skillId' } }
+      : { json: sessionFixture() }));
     const started = await startDuolingoPathSession(net, COOKIE, node,
       { fromLanguage: 'tl', learningLanguage: 'en' });
-    expect(started.host).toBe('android');
+    expect(started.host).toBe('www');
     expect(started.requestType).toBe('LESSON');
-    expect(net.calls[1].url).toBe('https://android-api-cf.duolingo.com/2017-06-30/sessions');
-    expect(net.calls[1].headers.authorization).toMatch(/^Bearer /);
-    expect(net.calls[1].headers.cookie).toBeUndefined();
-    expect(net.calls[1].maxBytes).toBe(2 * 1024 * 1024);
+    expect(started.fallbackPractice).toBe(false);
+    // Percobaan 1: android + fields duobot + Duodroid/trace/Bearer, tanpa cookie.
+    expect(net.calls[0].url).toBe(
+      `https://android-api-cf.duolingo.com/2017-06-30/sessions?fields=${DUOLINGO_SESSION_FIELDS}`);
+    expect(net.calls[0].headers['user-agent']).toMatch(/^Duodroid\/5\.84\.3/);
+    expect(net.calls[0].headers['x-amzn-trace-id']).toBe('User=123456');
+    expect(net.calls[0].headers.authorization).toMatch(/^Bearer /);
+    expect(net.calls[0].headers.cookie).toBeUndefined();
+    expect(net.calls[0].headers.origin).toBeUndefined();
+    expect(net.calls[0].body.levelIndex).toBe(1);
+    expect(net.calls[0].body.pathLevelId).toBeUndefined();
+    expect(net.calls[0].maxBytes).toBe(2 * 1024 * 1024);
+    // Percobaan 2: www cookie, payload yang sama.
+    expect(net.calls[1].url).toBe(
+      `https://www.duolingo.com/2017-06-30/sessions?fields=${DUOLINGO_SESSION_FIELDS}`);
+    expect(net.calls[1].headers.cookie).toContain('jwt_token=');
+    expect(net.calls[1].body).toEqual(net.calls[0].body);
+  });
+
+  test('semua varian 400: 5 percobaan, error alasan server tersanitasi', async () => {
+    const { node } = normalizeDuolingoActivePathNode(pathFixture());
+    const net = mockNet(() => ({
+      status: 400,
+      json: { error: 'invalid levelIndex jwt_token=rahasia123' },
+    }));
+    let error = null;
+    try {
+      await startDuolingoPathSession(net, COOKIE, node,
+        { fromLanguage: 'tl', learningLanguage: 'en' });
+    } catch (e) { error = e; }
+    expect(error).not.toBeNull();
+    expect(net.calls.length).toBe(5); // exact x2, minimal x2, practice polos
+    expect(net.calls.map((c) => c.body.type)).toEqual(
+      ['LESSON', 'LESSON', 'LESSON', 'LESSON', 'GLOBAL_PRACTICE']);
+    // Minimal = challengeTypes bot, practice polos tanpa fields/skillIds.
+    expect(net.calls[2].body.challengeTypes).not.toContain('speak');
+    expect(net.calls[4].url).toBe('https://www.duolingo.com/2017-06-30/sessions');
+    expect(net.calls[4].body.skillIds).toBeUndefined();
+    expect(net.calls[4].body.enableBonusPoints).toBe(true);
+    expect(error.message).toContain('LESSON android-api-cf.duolingo.com HTTP 400');
+    expect(error.message).toContain('GLOBAL_PRACTICE www.duolingo.com HTTP 400');
+    expect(error.message).toContain('invalid levelIndex');
+    expect(error.message).not.toContain('rahasia123');
+    expect(sanitizeDuolingoErrorBody('x'.repeat(400)).length).toBe(300);
+  });
+
+  test('bukan 400 (403 sesi): langsung berhenti, tidak coba varian', async () => {
+    const { node } = normalizeDuolingoActivePathNode(pathFixture());
+    const net = mockNet(() => ({ status: 403, json: {} }));
+    await expect(startDuolingoPathSession(net, COOKIE, node,
+      { fromLanguage: 'tl', learningLanguage: 'en' })).rejects.toThrow(/HTTP 403/);
+    expect(net.calls.length).toBe(1);
+  });
+
+  test('practice polos sukses terakhir: fallbackPractice berlabel', async () => {
+    const { node } = normalizeDuolingoActivePathNode(pathFixture());
+    const net = mockNet((call) => (call.body.type === 'GLOBAL_PRACTICE'
+      ? { json: sessionFixture() }
+      : { status: 400, json: { error: 'path ditolak' } }));
+    const started = await startDuolingoPathSession(net, COOKIE, node,
+      { fromLanguage: 'tl', learningLanguage: 'en' });
+    expect(started.fallbackPractice).toBe(true);
+    expect(started.requestType).toBe('GLOBAL_PRACTICE');
+    expect(net.calls.length).toBe(5);
+  });
+
+  // Reproduksi live pagi 2026-12-29: node Personalised Practice,
+  // practiceType null, metadata hanya anchorSkillId, skillIds di
+  // pathLevelClientData selevel level.
+  const practiceFixture = () => pathFixture({
+    type: 'practice', debugName: 'Course Practice 43',
+    finishedSessions: 0, totalSessions: 1, hasLevelReview: false,
+    pathLevelMetadata: { anchorSkillId: 'anchor-1' },
+    pathLevelClientData: {
+      skillIds: ['s1', 's2', 's3', 's4', 's5', 's6', 's7'],
+      practiceType: null,
+    },
+  });
+
+  test('node practice live: skillIds clientData selevel, practiceType null', () => {
+    const { node, course } = normalizeDuolingoActivePathNode(practiceFixture());
+    expect(node.skillIds.length).toBe(7);
+    expect(node.anchorSkillId).toBe('anchor-1');
+    expect(node.practiceType).toBeNull();
+    expect(course).toEqual(
+      { learningLanguage: 'en', fromLanguage: 'tl', title: 'Inggris' });
+    const langs = { fromLanguage: 'tl', learningLanguage: 'en' };
+    expect(buildDuolingoPathSessionRequest(node, langs).type).toBe('LEXEME_PRACTICE');
+    expect(buildDuolingoPathSessionRequest(node, langs, { variant: 'global-practice' }))
+      .toMatchObject({ type: 'GLOBAL_PRACTICE', skillIds: node.skillIds });
+    expect(buildDuolingoPathSessionRequest(node, langs, { variant: 'anchor-lesson' }))
+      .toMatchObject({ type: 'LESSON', skillId: 'anchor-1', levelIndex: 1 });
+  });
+
+  test('tangga node practice: LEXEME 400 -> GLOBAL skillIds jalan', async () => {
+    const { node } = normalizeDuolingoActivePathNode(practiceFixture());
+    const net = mockNet((call) => (call.body.type === 'GLOBAL_PRACTICE' && call.body.skillIds
+      ? { json: sessionFixture() }
+      : { status: 400, json: { error: 'practice ditolak' } }));
+    const started = await startDuolingoPathSession(net, COOKIE, node,
+      { fromLanguage: 'tl', learningLanguage: 'en' });
+    expect(started.requestType).toBe('GLOBAL_PRACTICE');
+    expect(started.fallbackPractice).toBe(false);
+    // 4x LEXEME (exact+minimal, android+www) lalu GLOBAL android.
+    expect(net.calls.map((c) => c.body.type)).toEqual([
+      'LEXEME_PRACTICE', 'LEXEME_PRACTICE', 'LEXEME_PRACTICE',
+      'LEXEME_PRACTICE', 'GLOBAL_PRACTICE',
+    ]);
+    expect(net.calls[4].url).toStartWith('https://android-api-cf.duolingo.com/');
+    expect(net.calls[4].body.skillIds.length).toBe(7);
+  });
+
+  test('tangga node practice semua 400: 9 percobaan, error per tipe', async () => {
+    const { node } = normalizeDuolingoActivePathNode(practiceFixture());
+    const net = mockNet(() => ({ status: 400, json: { error: 'practice ditolak' } }));
+    let error = null;
+    try {
+      await startDuolingoPathSession(net, COOKIE, node,
+        { fromLanguage: 'tl', learningLanguage: 'en' });
+    } catch (e) { error = e; }
+    expect(net.calls.length).toBe(9);
+    expect(net.calls.map((c) => c.body.type)).toEqual([
+      'LEXEME_PRACTICE', 'LEXEME_PRACTICE', 'LEXEME_PRACTICE', 'LEXEME_PRACTICE',
+      'GLOBAL_PRACTICE', 'GLOBAL_PRACTICE', 'LESSON', 'LESSON', 'GLOBAL_PRACTICE',
+    ]);
+    expect(error.message).toContain('LEXEME_PRACTICE android-api-cf.duolingo.com HTTP 400');
+    expect(error.message).toContain('GLOBAL_PRACTICE www.duolingo.com HTTP 400');
+    expect(error.message).toContain('LESSON android-api-cf.duolingo.com HTTP 400');
+    expect(error.message).toContain('practice ditolak');
+  });
+
+  test('pasangan bahasa dari currentCourse (en/id), bukan pilihan lama', () => {
+    const { course } = normalizeDuolingoActivePathNode(
+      pathFixture({}, { learningLanguage: 'en', fromLanguage: 'id', title: 'Inggris' }));
+    expect(course.learningLanguage).toBe('en');
+    expect(course.fromLanguage).toBe('id');
+    // Profil: kursus aktif dicocokkan pasangan learning+from.
+    const profile = normalizeDuolingoProfile({
+      username: 'contoh', learningLanguage: 'en', fromLanguage: 'id',
+      courses: [
+        { id: 'A', learningLanguage: 'en', fromLanguage: 'tl', crowns: 20 },
+        { id: 'B', learningLanguage: 'en', fromLanguage: 'id', crowns: 7 },
+      ],
+    });
+    expect(profile.crowns).toBe(7);
+    expect(profile.fromLanguage).toBe('id');
   });
 });
 
@@ -524,5 +704,88 @@ describe('plugin learn/auto', () => {
     expect([...h.store.values()][0].course).toBeUndefined();
     await h.run('logout');
     expect(h.store.size).toBe(0);
+  });
+
+  // Reproduksi live 2026-12-29: kursus aktif akun en/id (currentCourse
+  // pemilik path), pilihan lama tersimpan es/id, profil en/tl. Learn
+  // harus jalan node path dengan pasangan en/id, bukan practice
+  // pilihan lama dan bukan pasangan profil en/tl.
+  test('pilihan lama non-aktif diabaikan: node path pasangan currentCourse', async () => {
+    let startPathLangs = null; let practiceCalls = 0;
+    const h = harness({
+      getActiveNode: async () => normalizeDuolingoActivePathNode(
+        pathFixture({}, { learningLanguage: 'en', fromLanguage: 'id', title: 'Inggris' })),
+      startPath: async (net, cookie, node, langs) => {
+        startPathLangs = langs;
+        return { session: sessionFixture(), host: 'android', requestType: 'LESSON' };
+      },
+      startPractice: async () => { practiceCalls += 1; return sessionFixture(); },
+    });
+    await h.run(`login ${COOKIE}`);
+    [...h.store.values()][0].course = { learningLanguage: 'es', fromLanguage: 'id' };
+    h.sent.length = 0;
+    await h.run('learn');
+    expect(startPathLangs).toEqual({ fromLanguage: 'id', learningLanguage: 'en' });
+    expect(practiceCalls).toBe(0);
+    expect(h.allText()).toContain('Lesson path terbaru');
+    expect(h.allText()).not.toContain('bukan kursus aktif akun');
+  });
+
+  test('kode kursus eksplisit non-aktif: latihan pengulangan berlabel', async () => {
+    let startPathCalls = 0;
+    const h = harness({
+      startPath: async () => {
+        startPathCalls += 1;
+        return { session: sessionFixture(), host: 'www', requestType: 'LESSON' };
+      },
+    });
+    await h.run(`login ${COOKIE}`);
+    h.sent.length = 0;
+    await h.run('learn es');
+    expect(startPathCalls).toBe(0);
+    expect(h.allText()).toContain('latihan pengulangan');
+    expect(h.allText()).toContain('bukan kursus aktif akun');
+  });
+
+  test('node practice: label sesi requestType di learn', async () => {
+    const h = harness({
+      getActiveNode: async () => normalizeDuolingoActivePathNode(pathFixture({
+        type: 'practice', debugName: 'Course Practice 43',
+        pathLevelMetadata: { anchorSkillId: 'anchor-1' },
+        pathLevelClientData: { skillIds: ['s1'], practiceType: null },
+      })),
+      startPath: async () => ({
+        session: sessionFixture(), host: 'android', requestType: 'GLOBAL_PRACTICE',
+      }),
+    });
+    await h.run(`login ${COOKIE}`);
+    h.sent.length = 0;
+    await h.run('learn');
+    expect(h.allText()).toContain('(node practice, sesi GLOBAL_PRACTICE)');
+  });
+
+  test('fallback practice polos: label node tidak maju, submit tanpa pathNode', async () => {
+    let submitOpts = null;
+    const h = harness({
+      startPath: async () => ({
+        session: sessionFixture(), host: 'www',
+        requestType: 'GLOBAL_PRACTICE', fallbackPractice: true,
+      }),
+      submit: async (net, cookie, session, opts) => {
+        submitOpts = opts;
+        return { xpGained: 10, heartsLeft: 5 };
+      },
+    });
+    await h.run(`login ${COOKIE}`);
+    h.sent.length = 0;
+    await h.run('learn');
+    expect(h.allText()).toContain('sesi path ditolak server');
+    expect(h.allText()).toContain('node tidak maju');
+    await h.hook('1');
+    await h.hook('1=c, 2=a, 3=b');
+    await h.hook('The weather is nice');
+    expect(h.allText()).toContain('Lesson selesai');
+    expect(submitOpts.pathNode).toBeNull();
+    expect(h.allText()).not.toContain('Verifikasi server');
   });
 });
