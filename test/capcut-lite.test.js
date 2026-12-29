@@ -405,6 +405,44 @@ test('render resume task: hanya poll + download, tanpa upload/draft', async () =
   assert.ok(!urls.includes('render_task/create'));
 });
 
+test('render: entri lazy load {path}/Uint8Array jalan; load kosong error jujur per slot', async () => {
+  const dir = tmp();
+  const photoPath = join(dir, 'foto-1.jpg');
+  writeFileSync(photoPath, JPEG);
+  const net = renderNet();
+  const result = await capcutRender(net, SESSION, {
+    templateId: TID,
+    images: [
+      { filename: 'foto-1.jpg', sizeBytes: JPEG.length, load: async () => ({ path: photoPath }) },
+      { filename: 'foto-2.jpg', sizeBytes: JPEG.length, load: async () => new Uint8Array(JPEG) },
+    ],
+    workspaceId: 'ws1', spaceId: 'sp1', pollIntervalMs: 1, pollTimeoutMs: 5000,
+  });
+  assert.equal(result.taskId, 'task-1');
+  result.video.cleanup();
+  // Entri path langsung (spool lite) juga diterima.
+  const net2 = renderNet();
+  const result2 = await capcutRender(net2, SESSION, {
+    templateId: TID,
+    images: [{ path: photoPath, filename: 'foto-1.jpg' }],
+    workspaceId: 'ws1', spaceId: 'sp1', pollIntervalMs: 1, pollTimeoutMs: 5000,
+  });
+  assert.equal(result2.taskId, 'task-1');
+  result2.video.cleanup();
+  // Load kosong / bukan gambar: error jujur menyebut slot, bukan
+  // error internal "wajib berupa buffer".
+  await assert.rejects(capcutRender(renderNet(), SESSION, {
+    templateId: TID,
+    images: [{ filename: 'foto-1.jpg', sizeBytes: 10, load: async () => Buffer.alloc(0) }],
+    workspaceId: 'ws1', spaceId: 'sp1', pollIntervalMs: 1,
+  }), /Foto slot 1 kosong\/tidak terbaca; kirim ulang/);
+  await assert.rejects(capcutRender(renderNet(), SESSION, {
+    templateId: TID,
+    images: [{ buffer: Buffer.from('<html>bukan gambar</html>'), filename: 'foto-1.jpg' }],
+    workspaceId: 'ws1', spaceId: 'sp1', pollIntervalMs: 1,
+  }), /Foto slot 1 harus JPEG atau PNG valid/);
+});
+
 // --- Plugin mock ----------------------------------------------------------
 function mockCtx({
   userId = '628222@s.whatsapp.net', premium = false, partner = false,
@@ -521,6 +559,15 @@ test('plugin: premium render mock -> foto -> gas -> MP4, limit -3, job bersih', 
     api: {
       capcutDetail: async () => detailFree,
       capcutRender: async (cookies, cfg) => {
+        // Reproduksi error live: scraper asli memanggil load() tiap
+        // foto; mock lama tidak, jadi buffer kosong lolos. Upload
+        // publik sukses tapi spool URL mock melempar -> foto WAJIB
+        // terbaca dari file lokal yang dipertahankan sesi.
+        for (const image of cfg.images) {
+          const loaded = await image.load();
+          assert.ok(Buffer.isBuffer(loaded) && loaded.length > 0, 'load foto buffer valid');
+          assert.equal(loaded[0], 0xff, 'load foto JPEG');
+        }
         renderCalls.push(cfg);
         await cfg.onTaskCreated('task-9');
         cfg.onProgress('render');

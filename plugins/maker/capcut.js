@@ -768,9 +768,11 @@ async function acceptPhoto(session, ctx, { quotedOnly = false } = {}) {
     media = null; // kepemilikan path pindah ke entry
     try {
       entry.url = await uploadPhoto(ctx, readFileSync(entry.path), entry.mimetype);
-      entry.cleanup?.();
-      entry.path = null;
-      entry.cleanup = null;
+      // File lokal SENGAJA dipertahankan sampai sesi selesai: render
+      // membaca dari spool lokal, bukan unduh ulang dari uploader
+      // publik (GET ulang bisa kosong/HTML/403 dari IP panel -> buffer
+      // kosong -> error "wajib berupa buffer gambar"). URL hanya untuk
+      // recovery lintas restart. Cleanup di closeSession/expiry.
     } catch (error) {
       // Upload gagal: file lokal dipertahankan untuk render sekarang;
       // recovery lintas restart akan jujur membatalkan sesi ini.
@@ -805,26 +807,41 @@ async function handleAdd(session, ctx) {
 }
 
 // --- Render -------------------------------------------------------------
-async function loadPhotoBuffer(session, photo) {
-  if (photo.path) return readFileSync(photo.path);
-  if (!photo.url) throw new Error('Foto sesi render hilang sebelum ter-upload; kirim ulang fotonya.');
+const validPhotoBuffer = (buffer) => Buffer.isBuffer(buffer) && buffer.length > 0
+  && buffer.length <= CAPCUT_MAX_PHOTO_BYTES && sniffImageHead(buffer.subarray(0, 16));
+async function loadPhotoBuffer(session, photo, index = 0) {
+  const slot = index + 1;
+  if (photo.path) {
+    let local = null;
+    try { local = readFileSync(photo.path); } catch { /* jatuh ke URL */ }
+    if (validPhotoBuffer(local)) return local;
+    if (!photo.url) {
+      throw new Error(`Foto slot ${slot} kosong/tidak terbaca sebagai JPEG/PNG; kirim ulang fotonya.`);
+    }
+  }
+  if (!photo.url) throw new Error(`Foto slot ${slot} hilang sebelum ter-upload; kirim ulang fotonya.`);
   const deps = depsOf(session.ctx);
+  let buffer = null;
   if (deps.fetchPhoto) {
     const fetched = await deps.fetchPhoto(photo.url);
-    if (Buffer.isBuffer(fetched)) return fetched;
-    if (fetched?.path) {
-      try { return readFileSync(fetched.path); } finally { fetched.cleanup?.(); }
-    }
-    throw new Error('Foto sesi render tidak terbaca dari uploader.');
+    if (Buffer.isBuffer(fetched)) buffer = fetched;
+    else if (fetched?.path) {
+      try { buffer = readFileSync(fetched.path); } finally { fetched.cleanup?.(); }
+    } else if (fetched?.buffer) buffer = fetched.buffer;
+  } else {
+    const spool = await session.ctx.net.spool(photo.url, {
+      maxBytes: CAPCUT_MAX_PHOTO_BYTES, timeoutMs: 30_000,
+    });
+    try { buffer = readFileSync(spool.path); } finally { spool.cleanup(); }
   }
-  const spool = await session.ctx.net.spool(photo.url, {
-    maxBytes: CAPCUT_MAX_PHOTO_BYTES, timeoutMs: 30_000,
-  });
-  try { return readFileSync(spool.path); } finally { spool.cleanup(); }
+  if (!validPhotoBuffer(buffer)) {
+    throw new Error(`Foto slot ${slot} dari uploader kosong/bukan JPEG/PNG valid; kirim ulang fotonya.`);
+  }
+  return buffer;
 }
 async function fittedPhotoBuffer(session, photo, index) {
   const mode = normalizePhotoFitMode(session.photoMode) || 'normal';
-  if (mode === 'normal' || !parsePhotoFitRatio(session.detail)) return loadPhotoBuffer(session, photo);
+  if (mode === 'normal' || !parsePhotoFitRatio(session.detail)) return loadPhotoBuffer(session, photo, index);
   let spool = null;
   let fitted = null;
   try {
@@ -845,7 +862,7 @@ async function fittedPhotoBuffer(session, photo, index) {
   } catch (error) {
     console.error('[lite] capcut photo fit gagal:', error.message);
     session.photoFitNote = '⚠️ Sebagian foto gagal disesuaikan modenya; foto asli dipakai untuk slot itu.';
-    return loadPhotoBuffer(session, photo);
+    return loadPhotoBuffer(session, photo, index);
   } finally {
     spool?.cleanup();
     fitted?.cleanup();
@@ -891,7 +908,7 @@ const runRender = (session) => track((async () => {
     // Entri lazy: buffer dimuat satu per satu tepat sebelum upload slot.
     const images = session.taskId ? [] : session.photos.map((photo, index) => ({
       filename: mode === 'normal' ? photo.filename : `foto-${index + 1}.jpg`,
-      sizeBytes: CAPCUT_MAX_PHOTO_BYTES,
+      sizeBytes: mode === 'normal' && photo.sizeBytes > 0 ? photo.sizeBytes : CAPCUT_MAX_PHOTO_BYTES,
       load: () => fittedPhotoBuffer(session, photo, index),
     }));
     result = await api.capcutRender(account.cookies, {
